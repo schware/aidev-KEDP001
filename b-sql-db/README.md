@@ -20,12 +20,14 @@ b-sql-db/
 │   ├── 0007_indicator_facility_investment.up.sql   설비투자지수(계절조정) 1개(분류 {ALL,C}, Rust #60 뒤)
 │   ├── 0007_indicator_facility_investment.down.sql 0007 지표를 지운다(관측값·이력 포함)
 │   ├── 0008_rust_source_unit.up.sql   kedp_rust에 indicator.source_unit 칸 UPDATE 권한(Rust #76)
-│   └── 0008_rust_source_unit.down.sql 그 권한만 거둔다(채워진 값은 남는다)
+│   ├── 0008_rust_source_unit.down.sql 그 권한만 거둔다(채워진 값은 남는다)
+│   ├── 0009_reb.up.sql        한국부동산원 제공처, 주간 주기 W, 지표 16개(KEDP001-D027)
+│   └── 0009_reb.down.sql      부동산원 지표, 관측값·이력, 수집 기록, 원본 응답, 제공처, 주기 W를 없앤다
 └── checks/
     └── smoke.sql              권한, 기간 검사, 이력 트리거, 원본 주소 검사 확인 (시험 DB 전용)
 ```
 
-- 적용은 번호 순서(0001 → … → 0008), 되돌리기는 반대 순서(0008 → … → 0001)로 한다.
+- 적용은 번호 순서(0001 → … → 0009), 되돌리기는 반대 순서(0009 → … → 0001)로 한다.
 - 파일마다 `BEGIN`/`COMMIT`으로 감싸 있어 중간에 실패하면 그 파일 전체가 적용되지 않는다.
 - 접속 정보와 비밀번호는 저장소에 쓰지 않는다. 계정 비밀번호는 적용한 뒤 소유자가 정한다(아래 "비밀번호").
 - PostgreSQL 11 이상이 필요하다(`EXECUTE FUNCTION`). 개발 서버는 PostgreSQL 17이다.
@@ -59,6 +61,7 @@ $K < b-sql-db/migrations/0005_indicators_d024.up.sql
 $K < b-sql-db/migrations/0006_indicators_d024_org.up.sql
 $K < b-sql-db/migrations/0007_indicator_facility_investment.up.sql
 $K < b-sql-db/migrations/0008_rust_source_unit.up.sql
+$K < b-sql-db/migrations/0009_reb.up.sql
 ```
 
 이미 적용한 번호는 건너뛰고 그다음 번호부터 적용한다(예: 0003까지 적용한 DB에는 0004만). 배포 서버(macpro-debian)는 `deploy/README.md` 7장 "DB migration이 생겼을 때"를 따른다.
@@ -130,6 +133,25 @@ $K -c "SELECT id, name FROM indicator WHERE id = 'kosis-facility-investment-sa'"
 $K -c "SELECT grantee, privilege_type, column_name FROM information_schema.column_privileges WHERE table_name = 'indicator' AND grantee = 'kedp_rust' AND privilege_type = 'UPDATE'"
 ```
 
+### 0009 적용 순서
+
+`0009`는 한국부동산원 제공처(`reb`), 주간 주기 `W`, 매매·전세 가격지수 16개를 넣는다(KEDP001-D027, Issue #104). 같은 id가 이미 있으면 멈춘다. 결과가 0행이어야 한다.
+
+```sh
+$K -c "SELECT id, name FROM indicator WHERE id LIKE 'reb-%'"
+```
+
+- Go, Rust image를 #104가 들어간 것으로 바꾸기 **전에** 적용하고, Go와 Rust를 **함께** 바꾼다. 이전 Go는 부동산원 지표만 `INVALID_INDICATOR`로 실패한다. 새 Go에 이전 Rust를 붙이면 부동산원 지표에서 수집 전체가 멈춘다.
+- `.env`에 `REB_API_KEY`가 있어야 수집된다. 없으면 `NO_API_KEY`다.
+- 적용 뒤 지표는 58개다. 수집 호출은 부동산원 16번이고, 매일 차트 기간 전체를 받는다.
+- 되돌리기(`0009_reb.down.sql`)는 Go, Rust를 이전 image로 바꾼 뒤에 한다. 부동산원의 관측값, 이력, 수집 기록, 원본 응답을 모두 지운다.
+
+적용 뒤 확인(주간 8개는 `t`, 월간 8개는 `f`):
+
+```sh
+$K -c "SELECT i.cycle, d.is_visible, count(*) FROM indicator i JOIN indicator_display d ON d.indicator_id = i.id WHERE i.source_code = 'reb' GROUP BY 1, 2"
+```
+
 ## 확인
 
 ```sh
@@ -167,6 +189,7 @@ docker exec -it kedp-postgres psql -h 127.0.0.1 -U kedp_rust -d kedp -c 'select 
 
 ```sh
 P="docker exec -i kedp-postgres psql -X -v ON_ERROR_STOP=1 -U sunmoon -d kedp_migration_check"
+$P < b-sql-db/migrations/0009_reb.down.sql
 $P < b-sql-db/migrations/0008_rust_source_unit.down.sql
 $P < b-sql-db/migrations/0007_indicator_facility_investment.down.sql
 $P < b-sql-db/migrations/0006_indicators_d024_org.down.sql
@@ -194,6 +217,7 @@ $P < b-sql-db/migrations/0005_indicators_d024.up.sql
 $P < b-sql-db/migrations/0006_indicators_d024_org.up.sql
 $P < b-sql-db/migrations/0007_indicator_facility_investment.up.sql
 $P < b-sql-db/migrations/0008_rust_source_unit.up.sql
+$P < b-sql-db/migrations/0009_reb.up.sql
 # 위 "되돌리기"를 한 뒤 다시 적용하고 smoke.sql을 한 번 더 돌린다
 docker exec kedp-postgres dropdb -U sunmoon kedp_migration_check
 ```

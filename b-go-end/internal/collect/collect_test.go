@@ -20,6 +20,7 @@ import (
 	"github.com/schware/aidev-KEDP001/b-go-end/internal/source"
 	"github.com/schware/aidev-KEDP001/b-go-end/internal/source/ecos"
 	"github.com/schware/aidev-KEDP001/b-go-end/internal/source/kosis"
+	"github.com/schware/aidev-KEDP001/b-go-end/internal/source/reb"
 	"github.com/schware/aidev-KEDP001/b-go-end/internal/store"
 )
 
@@ -309,6 +310,8 @@ func TestGRPCErrorHidesAddress(t *testing.T) {
 func TestRange(t *testing.T) {
 	ecosSrc := ecos.New("", nil)
 	kosisSrc := kosis.New("", nil)
+	rebSrc := reb.New("", nil)
+	rebWeek := config.Indicator{Source: "reb", Cycle: "W"}
 	tests := []struct {
 		name       string
 		src        source.Source
@@ -320,11 +323,24 @@ func TestRange(t *testing.T) {
 			Indicator: ecosTarget("a").Indicator, LastPeriod: date(2026, 9, 1), FirstStart: date(2016, 10, 30)}, "202609", "202610"},
 		{"kosis year", kosisSrc, store.Target{
 			Indicator: config.Indicator{Source: "kosis", Cycle: "A"}, FirstStart: date(2006, 10, 30)}, "2006", "2026"},
+		{"reb: first", rebSrc, store.Target{Indicator: rebWeek, FirstStart: date(2021, 10, 30)}, "202143", "202644"},
+		// 부동산원은 관측값이 있어도 차트 기간 전체를 다시 받는다(KEDP001-D027).
+		{"reb: always chart period", rebSrc, store.Target{
+			Indicator: rebWeek, LastPeriod: date(2026, 10, 19), FirstStart: date(2021, 10, 30)}, "202143", "202644"},
 	}
 	for _, tt := range tests {
 		start, end, err := Range(tt.src, tt.target, today)
 		if err != nil || start != tt.start || end != tt.end {
 			t.Errorf("%s: Range = %s, %s, %v; want %s, %s", tt.name, start, end, err, tt.start, tt.end)
 		}
+	}
+}
+
+// 부동산원은 차트 기간이 없으면 마지막 관측값이 있어도 수집하지 않는다. 일부만 받으면 기준이 섞인다(KEDP001-D027).
+func TestRangeRebWithoutChartPeriod(t *testing.T) {
+	_, _, err := Range(reb.New("", nil), store.Target{
+		Indicator: config.Indicator{Source: "reb", Cycle: "W"}, LastPeriod: date(2026, 10, 19)}, today)
+	if err == nil {
+		t.Error("want error")
 	}
 }

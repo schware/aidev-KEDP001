@@ -108,7 +108,7 @@ CARGO_BUILD_JOBS=2 cargo test
 
 - 응답 읽기 테스트는 `samples/`의 제공처 폴더 샘플(정상, 오류, 데이터 없음)을 쓴다.
 - `samples/repository/`(조사 샘플, git 제외)로 하는 기간 확인 테스트(ECOS D·Q·A, KOSIS Q)는 기본으로 돌지 않는다. 파일이 있으면 `CARGO_BUILD_JOBS=2 cargo test repository -- --ignored`로 돌린다.
-- `db-test.sh`는 DB 컨테이너 `kedp-postgres`에서 superuser로 시험 DB를 만들고 migration과 `tests/fixtures.sql`을 넣는다. 테스트는 `.env`의 접속 값과 `kedp_rust` 비밀번호로 접속하며, DB 이름만 시험 DB로 바꾼다. 테스트는 DB 이름이 `kedp_rust_check`가 아니면 멈춘다.
+- `db-test.sh`는 DB 컨테이너 `kedp-postgres`에서 superuser로 시험 DB를 만들고 migration과 `tests/fixtures.sql`을 넣는다. 테스트는 `.env`의 접속 값과 `kedp_rust` 비밀번호로 접속하며, DB 이름만 시험 DB로 바꾼다. 테스트는 DB 이름이 `kedp_rust_check`가 아니면 멈춘다. 다른 컨테이너를 쓰려면 `KEDP_PG_CONTAINER`와 접속 정보를 환경 변수로 준다.
 - `kedp_rust`는 `observation_history`를 읽을 수 없으므로, 트리거가 남긴 이력은 테스트 뒤에 superuser로 확인한다(`tests/check_history.sql`).
 
 ## 처리 규칙
@@ -120,13 +120,16 @@ CARGO_BUILD_JOBS=2 cargo test
   - KOSIS: `ORG_ID`, `TBL_ID`, `ITM_ID`, 분류(`C1`…), 주기(`PRD_SE`)
     - 분류 값이 `ALL`인 자리는 응답에 그 칸이 없어야 하고 대조하지 않는다(분류가 첫째 자리가 아닌 표, 예: 설비투자지수 `DT_1F70011`의 `ALL`, `C`). `ALL` 자리에 칸이 있으면 `INVALID_RESPONSE`다.
   - 공공데이터포털: `srtnCd`
+  - 한국부동산원: `ITM_ID`, `CLS_ID`. `STATBL_ID`, `DTACYCLE_CD`는 행에 있을 때만 확인한다
 - 빈 값은 `null`과 빈 문자열(공백만 있는 것 포함)이다. 결측 표기를 샘플로 확인하지 못했으므로(설계서 5.5) `"-"` 같은 다른 표기는 숫자가 아니어서 `INVALID_RESPONSE`가 된다.
+- 한국부동산원은 값(`DTA_VAL`)이 JSON 숫자로 온다. 응답에 적힌 글자 그대로 읽는다(`serde_json`의 `arbitrary_precision`).
+- 주간 `W`는 한국부동산원만 쓴다. `202649`(ISO 연도와 주 번호)를 그 주 월요일로 바꾼다.
 - 값은 10진수(`3.5`, `61`, `.25`, `-.39`)만 받는다. 지수, 쉼표, `NaN`은 받지 않는다. `value_raw`에는 응답 문자열을 그대로 넣는다.
 - 한 응답에 같은 기간이 두 번 나오면 `INVALID_RESPONSE`다.
 - `observation.collected_at`에는 Go가 응답을 받은 시각(`received_at`)을 넣는다. 값이 같은 행도 `collected_at`, `run_id`, `value_raw`를 새 값으로 덮어쓴다(이력은 남지 않는다).
 - 원본 응답이 UTF-8 JSON이면 `raw_response.body`(jsonb), 아니면 `body_text`에 넣는다. `body_text`에서 UTF-8이 아닌 바이트와 NUL은 U+FFFD로 바꾼다.
 - 응답 단위를 `indicator.source_unit`에 쓴다(KEDP001-D022 결정 9, Issue #76). 관측값과 같은 transaction이다.
-  - ECOS는 행의 `UNIT_NAME`, KOSIS는 행의 `UNIT_NM`을 읽는다. 공공데이터포털은 단위가 없어 쓰지 않는다.
+  - ECOS는 행의 `UNIT_NAME`, KOSIS는 행의 `UNIT_NM`을 읽는다. 공공데이터포털은 단위가 없어 쓰지 않는다. 한국부동산원의 `UI_NM`(`지수`)도 쓰지 않는다(지표 이름에 이미 있다).
   - 응답 안에서 가장 최근 기간 행의 단위를 쓴다. 그 행의 단위가 없거나 비었으면(예: 출생아 수 표는 `UNIT_NM`이 없고 `C1_NM`에 단위가 붙어 있다) 지금 값을 그대로 둔다(null로 덮지 않는다).
   - 지금 값과 다를 때만 UPDATE한다. 바뀌면 서버 기록에 `event=source_unit.changed run=… indicator=… old=… new=…`(WARN)를 남긴다.
   - 관리자 단위(`unit`)는 건드리지 않는다. 화면은 `unit`이 있으면 그것을 쓴다(Go 조회 API).

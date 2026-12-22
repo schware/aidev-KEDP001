@@ -7,6 +7,7 @@
 //   - ECOS StatisticSearch: samples/ecos/<통계 코드>-<ITEM_CODE1>[-<ITEM_CODE2>…]-<주기>-*.json
 //   - KOSIS statisticsParameterData: samples/kosis/<tblId>-<itmId>[-<objL1>-<objL2>…]-<prdSe>-*.json
 //   - 공공데이터포털 getETFPriceInfo_V2: samples/data-go-kr/<종목 코드>-*.json
+//   - 부동산원 SttsApiTblData: samples/reb/<STATBL_ID>-<ITM_ID>-<CLS_ID>-<DTACYCLE_CD>-*.json
 //
 // 맞는 샘플이 없으면 404와 글 본문을 돌려준다(Rust 결과 ERROR HTTP_404). 통계 코드만 맞는 다른 파일로 대신 보내지 않는다.
 package main
@@ -61,6 +62,7 @@ func handler(samples string) http.Handler {
 //	ECOS:  {통계 코드}-{ITEM_CODE1}[-{ITEM_CODE2}…]-{주기}-*.json
 //	KOSIS: {tblId}-{itmId}[-{objL1}-{objL2}…]-{prdSe}-*.json
 //	공공데이터포털: {종목 코드}-*.json
+//	부동산원: {STATBL_ID}-{ITM_ID}-{CLS_ID}-{DTACYCLE_CD}-*.json
 //
 // pattern에 넣는 값은 영문, 숫자, _만 받는다. 그 밖의 글자가 있으면 모르는 요청이다(404).
 func match(r *http.Request) (dir, pattern string) {
@@ -86,6 +88,10 @@ func match(r *http.Request) (dir, pattern string) {
 		}
 	case strings.HasSuffix(p, "/getETFPriceInfo_V2") && safe(q.Get("likeSrtnCd")):
 		return "data-go-kr", q.Get("likeSrtnCd") + "-*.json"
+	case strings.HasSuffix(p, "/SttsApiTblData.do"):
+		if n := name(q.Get("STATBL_ID"), []string{q.Get("ITM_ID"), q.Get("CLS_ID")}, q.Get("DTACYCLE_CD")); n != "" {
+			return "reb", n
+		}
 	}
 	return "", ""
 }

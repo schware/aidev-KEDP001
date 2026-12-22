@@ -477,7 +477,7 @@ func TestAddIndicatorInvalid(t *testing.T) {
 		{`{"id":"Bad_ID","name":"x","category":"money","source":"ecos","stat_code":"S","cycle":"Y","chart_period":"10 year","decimals":5,` +
 			`"related":["Bad_ID"]}`,
 			`{"error":"invalid input","fields":{"chart_period":"must be \"N years\", \"N months\" or \"N days\" (N 1-9999)",` +
-				`"cycle":"must be one of D, M, Q, A","decimals":"must be 0-4 or null",` +
+				`"cycle":"must be one of D, W, M, Q, A","decimals":"must be 0-4 or null",` +
 				`"id":"must be lowercase letters and digits joined by '-' (e.g. kosis-kospi)",` +
 				`"item_code":"required for ecos","related":"must not include the indicator itself"}}`},
 		{`{"id":"k","name":"x","category":"money","source":"kosis","stat_code":"S","cycle":"M","chart_period":"1 years"}`,
@@ -487,6 +487,8 @@ func TestAddIndicatorInvalid(t *testing.T) {
 			`{"error":"invalid input","fields":{"category":"required","classes":"must not contain empty codes",` +
 				`"item_code":"must be empty for data-go-kr","related":"indicator \"a\" is listed twice",` +
 				`"value_field":"required for data-go-kr"}}`},
+		{`{"id":"e","name":"x","category":"housing","source":"reb","stat_code":"T1","cycle":"W","chart_period":"5 years"}`,
+			`{"error":"invalid input","fields":{"classes":"must have one code (CLS_ID) for reb","item_code":"required for reb"}}`},
 		{`{"decimals":2.5}`, `{"error":"invalid input","fields":{"decimals":"must be an integer"}}`},
 		{`{"related":"a"}`, `{"error":"invalid input","fields":{"related":"must be an array of strings"}}`},
 		{`{"sort_order":1}`, `{"error":"invalid input","fields":{"sort_order":"unknown field"}}`},

@@ -39,6 +39,7 @@ import (
 	datagokr "github.com/schware/aidev-KEDP001/b-go-end/internal/source/data_go_kr"
 	"github.com/schware/aidev-KEDP001/b-go-end/internal/source/ecos"
 	"github.com/schware/aidev-KEDP001/b-go-end/internal/source/kosis"
+	"github.com/schware/aidev-KEDP001/b-go-end/internal/source/reb"
 	"github.com/schware/aidev-KEDP001/b-go-end/internal/store"
 )
 
@@ -157,6 +158,7 @@ func run(ctx context.Context, envPath string, once bool, timeout time.Duration, 
 			"ecos":       ecos.New(keys.ECOS, client),
 			"kosis":      kosis.New(keys.KOSIS, client),
 			"data-go-kr": datagokr.New(keys.DataGoKr, client),
+			"reb":        reb.New(keys.REB, client),
 		},
 		HasKey: client.HasKey,
 	}
@@ -189,7 +191,7 @@ func run(ctx context.Context, envPath string, once bool, timeout time.Duration, 
 		AllowIPs:       adminConfig.AllowIPs,
 		TrustedProxies: adminConfig.TrustedProxies,
 		Accounts:       accounts,
-		KeySet:         map[string]bool{"ecos": keys.ECOS != "", "kosis": keys.KOSIS != "", "data-go-kr": keys.DataGoKr != ""},
+		KeySet:         map[string]bool{"ecos": keys.ECOS != "", "kosis": keys.KOSIS != "", "data-go-kr": keys.DataGoKr != "", "reb": keys.REB != ""},
 		Loc:            collect.Seoul,
 	}))
 	visits := api.VisitHandler(api.VisitConfig{Store: st, TrustedProxies: adminConfig.TrustedProxies, Loc: collect.Seoul})

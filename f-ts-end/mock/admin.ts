@@ -18,6 +18,7 @@ const sources: SourceInfo[] = [
   { code: 'data-go-kr', name: '공공데이터포털', key_set: true, last_collected_at: null, status: 'unchecked' },
   { code: 'ecos', name: 'ECOS', key_set: true, last_collected_at: '2026-10-25T06:00:03+09:00', status: 'connected' },
   { code: 'kosis', name: 'KOSIS', key_set: false, last_collected_at: '2026-10-25T06:00:05+09:00', status: 'no_key' },
+  { code: 'reb', name: '한국부동산원', key_set: true, last_collected_at: '2026-10-25T06:00:09+09:00', status: 'connected' },
 ]
 
 function toAdmin(f: Fake): AdminIndicator {
@@ -69,7 +70,7 @@ function validate(b: Body, keys: string[], selfId: string, required: string[]): 
     if (!nonEmpty(c)) e.category = 'required'
     else if (!categories.some((x) => x.code === (c as string).trim())) e.category = `category ${JSON.stringify(c)} does not exist`
   }
-  if ('cycle' in b && !['D', 'M', 'Q', 'A'].includes(b.cycle as string)) e.cycle = 'must be one of D, M, Q, A'
+  if ('cycle' in b && !['D', 'W', 'M', 'Q', 'A'].includes(b.cycle as string)) e.cycle = 'must be one of D, W, M, Q, A'
   if ('chart_period' in b && !(isStr(b.chart_period) && /^[1-9]\d{0,3} (years|months|days)$/.test(b.chart_period)))
     e.chart_period = 'must be N years, N months or N days (N 1-9999)'
   if (b.decimals !== undefined && b.decimals !== null && !(Number.isInteger(b.decimals) && (b.decimals as number) >= 0 && (b.decimals as number) <= 4))
@@ -88,13 +89,14 @@ function validate(b: Body, keys: string[], selfId: string, required: string[]): 
 function validateAdd(b: Body): Record<string, string> {
   const e = validate(b, addKeys, String(b.id), ['id', 'name', 'category', 'source', 'stat_code', 'cycle', 'chart_period'])
   if ('id' in b && !(isStr(b.id) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(b.id))) e.id = 'must be lowercase letters and digits joined by -'
-  if ('source' in b && !['ecos', 'kosis', 'data-go-kr'].includes(b.source as string)) e.source = 'must be one of ecos, kosis, data-go-kr'
+  if ('source' in b && !['ecos', 'kosis', 'data-go-kr', 'reb'].includes(b.source as string)) e.source = 'must be one of ecos, kosis, data-go-kr, reb'
   if ('stat_code' in b && !nonEmpty(b.stat_code)) e.stat_code = 'must not be empty'
-  if ((b.source === 'ecos' || b.source === 'kosis') && !nonEmpty(b.item_code)) e.item_code = 'required for ecos, kosis'
+  if ((b.source === 'ecos' || b.source === 'kosis' || b.source === 'reb') && !nonEmpty(b.item_code)) e.item_code = 'required for ecos, kosis, reb'
   if (b.source === 'data-go-kr' && b.item_code != null && b.item_code !== '') e.item_code = 'must be empty for data-go-kr'
   if (b.source === 'kosis' && !nonEmpty(b.org_id)) e.org_id = 'required for kosis'
   if (b.source === 'data-go-kr' && !nonEmpty(b.value_field)) e.value_field = 'required for data-go-kr'
   if (b.classes !== undefined && !(Array.isArray(b.classes) && b.classes.every(nonEmpty))) e.classes = 'must be an array of non-empty codes'
+  if (b.source === 'reb' && !(Array.isArray(b.classes) && b.classes.length === 1)) e.classes = 'must have one code (CLS_ID) for reb'
   if (b.visible !== undefined && typeof b.visible !== 'boolean') e.visible = 'must be true or false'
   return e
 }

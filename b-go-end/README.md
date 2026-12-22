@@ -92,8 +92,8 @@ go run ./cmd/server -once    # 지금 한 번 수집하고 끝낸다(trigger = m
 지표 하나의 수집 순서(`internal/collect`, `b-proto/README.md` 흐름):
 
 1. `collection_run`에 `running`으로 넣는다.
-2. 수집 범위를 정한다. 관측값이 없으면 오늘에서 차트 기간(`indicator_display.chart_period`)을 뺀 날부터(KEDP001-D022 12), 있으면 마지막 관측값의 기간부터 오늘까지다. 마지막 기간을 다시 받는 것은 값이 고쳐졌을 수 있어서다.
-3. 제공처에 요청하고 받은 응답을 Rust `ProcessPage`로 넘긴다. 오류·데이터 없음 응답도 넘긴다(원본 응답은 Rust가 남긴다). 전체 행 수가 1000행을 넘으면 페이지마다 요청하고 넘긴다(ECOS, 공공데이터포털. KEDP001-D022 21).
+2. 수집 범위를 정한다. 관측값이 없으면 오늘에서 차트 기간(`indicator_display.chart_period`)을 뺀 날부터(KEDP001-D022 12), 있으면 마지막 관측값의 기간부터 오늘까지다. 마지막 기간을 다시 받는 것은 값이 고쳐졌을 수 있어서다. 한국부동산원만 관측값이 있어도 늘 차트 기간 전체를 다시 받는다(지수의 기준 시점이 바뀌면 옛 기준과 새 기준이 섞이므로, KEDP001-D027).
+3. 제공처에 요청하고 받은 응답을 Rust `ProcessPage`로 넘긴다. 오류·데이터 없음 응답도 넘긴다(원본 응답은 Rust가 남긴다). 전체 행 수가 1000행을 넘으면 페이지마다 요청하고 넘긴다(ECOS, 공공데이터포털, 한국부동산원. KEDP001-D022 21).
 4. Rust 결과로 `collection_run`을 고친다. `row_count`는 모든 페이지의 (새로 넣음 + 덮어씀 + 그대로) 행 수다. 빈 값으로 건너뛴 행은 세지 않는다.
 
 - 지표 하나가 실패해도 다음 지표를 수집한다.
@@ -135,6 +135,7 @@ $P < b-sql-db/migrations/0001_schema.up.sql
 $P < b-sql-db/migrations/0002_roles.up.sql
 $P < b-sql-db/migrations/0003_visits.up.sql
 $P < b-sql-db/migrations/0004_category.up.sql
+$P < b-sql-db/migrations/0009_reb.up.sql
 $P < b-go-end/internal/store/testdata/read.sql
 (cd b-go-end && KEDP_TEST_DB_NAME=kedp_api_check go test -count=1 ./internal/store)
 docker exec kedp-postgres dropdb -U sunmoon kedp_api_check
@@ -150,6 +151,7 @@ $P < b-sql-db/migrations/0001_schema.up.sql
 $P < b-sql-db/migrations/0002_roles.up.sql
 $P < b-sql-db/migrations/0003_visits.up.sql
 $P < b-sql-db/migrations/0004_category.up.sql
+$P < b-sql-db/migrations/0009_reb.up.sql
 $P < b-go-end/internal/store/testdata/admin.sql
 (cd b-go-end && KEDP_ADMIN_TEST_DB_NAME=kedp_admin_check go test -count=1 ./internal/store)
 docker exec kedp-postgres dropdb -U sunmoon kedp_admin_check
@@ -246,7 +248,7 @@ go generate ./internal/kedpv1
 
 ```sh
 go run ./cmd/fakesource                 # 127.0.0.1:18080
-KEDP_DB_NAME=<시험 DB> ECOS_API_KEY=fake KOSIS_API_KEY=fake DATA_GO_KR_API_KEY=fake \
+KEDP_DB_NAME=<시험 DB> ECOS_API_KEY=fake KOSIS_API_KEY=fake DATA_GO_KR_API_KEY=fake REB_API_KEY=fake \
   go run ./cmd/server -once -source-host http://127.0.0.1:18080
 ```
 
@@ -255,6 +257,7 @@ KEDP_DB_NAME=<시험 DB> ECOS_API_KEY=fake KOSIS_API_KEY=fake DATA_GO_KR_API_KEY
   - ECOS: `{통계 코드}-{ITEM_CODE1}[-{ITEM_CODE2}…]-{주기}-*.json`
   - KOSIS: `{tblId}-{itmId}[-{objL1}-{objL2}…]-{prdSe}-*.json` (연 주기는 요청 값 `Y`다)
   - 공공데이터포털: `{종목 코드}-*.json`
+  - 한국부동산원: `{STATBL_ID}-{ITM_ID}-{CLS_ID}-{DTACYCLE_CD}-*.json` (주기는 요청 값 `WK`, `MM`이다. 대표 샘플은 아직 없다)
 - 맞는 샘플이 없으면 404를 돌려준다(Rust 결과 `HTTP_404`). 통계 코드만 맞는 다른 파일로 대신 보내지 않는다.
 - 코드 값은 영문, 숫자, `_`만 받는다. 그 밖의 글자(예: 분류 코드의 `.`, 항목 코드의 `*`)가 있는 요청은 404다. 지금 지표 중 미분양 주택(`DT_MLTM_2080`, 분류 `13102792722A.0001` 등)이 이렇다.
 - Rust 서버도 같은 `KEDP_DB_NAME`으로 띄운다.
@@ -264,7 +267,7 @@ KEDP_DB_NAME=<시험 DB> ECOS_API_KEY=fake KOSIS_API_KEY=fake DATA_GO_KR_API_KEY
 - `indicators.yaml`에 없는 표·항목·분류·주기·기간도 그대로 넣어 부른다.
 - 정상, 오류, 데이터 없음 응답을 모두 그대로 저장한다. 응답을 받지 못했을 때(키 없음, 시간 초과)만 실패다.
 - 응답마다 `<이름>.request.json`에 요청 정보(키를 `***`로 가린 주소, HTTP 상태, 받은 시각)를 함께 저장한다.
-- 저장 폴더 `-out`은 꼭 넣는다(기본값 없음). 그 아래에 제공처 폴더(`ecos/`, `kosis/`, `data-go-kr/`)를 만든다.
+- 저장 폴더 `-out`은 꼭 넣는다(기본값 없음). 그 아래에 제공처 폴더(`ecos/`, `kosis/`, `data-go-kr/`, `reb/`)를 만든다.
 - 이미 있는 파일은 덮어쓰지 않는다. 같은 요청을 다시 받으려면 `-out` 폴더나 `-name`을 바꾼다.
 - 조사 샘플은 `../samples/repository/` 아래에 둔다(git에 올리지 않는다).
 - 목록 파일의 요청은 부르기 전에 모두 확인한다. 하나라도 틀리면 아무것도 부르지 않는다.
@@ -278,11 +281,12 @@ KEDP_DB_NAME=<시험 DB> ECOS_API_KEY=fake KOSIS_API_KEY=fake DATA_GO_KR_API_KEY
 | `kosis` | `data` (기본, statisticsParameterData) | `-stat -item -cycle -start -end` | `tblId-itmId-objL…-주기-시작-끝.json` (`-org`를 넣으면 앞에 `기관코드-`) |
 | `kosis` | `meta` (getMeta) | `-stat -meta-type` | `tblId-meta-type.json` (`-org`를 넣으면 앞에 `기관코드-`) |
 | `data-go-kr` | `price` (기본, getETFPriceInfo_V2) | `-stat -start -end` (YYYYMMDD) | `종목코드-D-시작-끝.json` |
+| `reb` | `table` (기본, SttsApiTblData) | `-stat -item -classes -cycle -start -end` | `STATBL_ID-ITM_ID-CLS_ID-주기-시작-끝.json` |
 
-- `-stat`: ECOS 통계 코드, KOSIS `tblId`, 공공데이터포털 종목 코드
-- `-item`: ECOS `ITEM_CODE1`, KOSIS `itmId`
-- `-classes`: 쉼표로 나눈 분류 코드. KOSIS `objL1,objL2…`, ECOS `ITEM_CODE2,ITEM_CODE3…`
-- `-cycle`: 제공처 요청 값 그대로(ECOS `A/Q/M/D`, KOSIS `Y/Q/M`). 공공데이터포털은 넣지 않는다.
+- `-stat`: ECOS 통계 코드, KOSIS `tblId`, 공공데이터포털 종목 코드, 한국부동산원 `STATBL_ID`
+- `-item`: ECOS `ITEM_CODE1`, KOSIS `itmId`, 한국부동산원 `ITM_ID`
+- `-classes`: 쉼표로 나눈 분류 코드. KOSIS `objL1,objL2…`, ECOS `ITEM_CODE2,ITEM_CODE3…`, 한국부동산원 `CLS_ID`(하나)
+- `-cycle`: 제공처 요청 값 그대로(ECOS `A/Q/M/D`, KOSIS `Y/Q/M`, 한국부동산원 `WK/MM`). 공공데이터포털은 넣지 않는다.
 - `-meta-type`: KOSIS getMeta `type` 값 그대로(예: `ITM`, `TBL`, `PRD`)
 - `-org`: KOSIS 기관 코드 `orgId`(영문·숫자). 비우면 `101`(통계청)이다. data와 meta 모두 쓴다. ECOS, 공공데이터포털에 넣으면 부르기 전에 멈춘다. 목록 파일에서는 `org` 칸이다.
 - `-name`: 저장 파일 이름(폴더 없이). `.json`이 없으면 붙인다.

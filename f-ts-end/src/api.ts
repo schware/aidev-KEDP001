@@ -1,7 +1,7 @@
 // Go 조회 API의 응답 형식이다. 기준: specification/40.api/README.md
 import { apiError, apiNetworkError } from './events.ts'
 
-export type Cycle = 'D' | 'M' | 'Q' | 'A'
+export type Cycle = 'D' | 'W' | 'M' | 'Q' | 'A'
 
 /** 관측값 하나. period는 기간 시작일(YYYY-MM-DD)이다(40.api 1.1). */
 export interface Point {

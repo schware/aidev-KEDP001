@@ -439,3 +439,85 @@ async fn source_unit() {
     assert_eq!(r.status(), ProcessStatus::Success);
     assert_eq!(units(&pool, "data-go-kr-unit").await, (None, None));
 }
+
+/// 부동산원 응답. 실제 샘플을 받기 전이라 Issue #104에 적힌 칸으로 만든 가짜 응답이다.
+fn reb_body(stat: &str, cls: &str, itm: &str, rows: &[(&str, &str)]) -> Vec<u8> {
+    let rows: Vec<String> = rows
+        .iter()
+        .map(|(period, value)| {
+            format!(
+                r#"{{"STATBL_ID":"{stat}","CLS_ID":{cls},"ITM_ID":{itm},"WRTTIME_IDTFR_ID":"{period}","DTA_VAL":{value},"UI_NM":"지수"}}"#
+            )
+        })
+        .collect();
+    format!(
+        r#"{{"SttsApiTblData":[{{"head":[{{"list_total_count":{}}},{{"RESULT":{{"CODE":"INFO-000","MESSAGE":"정상"}}}}]}},{{"row":[{}]}}]}}"#,
+        rows.len(),
+        rows.join(",")
+    )
+    .into_bytes()
+}
+
+// 지수의 기준 시점이 바뀌어 과거 값이 모두 달라진 경우(KEDP001-D027).
+#[tokio::test]
+#[ignore = "시험 DB가 필요하다(scripts/db-test.sh)"]
+async fn reb_rebased_index() {
+    let (p, pool) = setup().await;
+    let id = "reb-sale-seodaemun-w";
+    let week = |rows: &[(&str, &str)]| reb_body("T244183132827305", "50057", "10001", rows);
+
+    // run 21: 연말·연초를 지나는 네 주. 값이 null인 주는 건너뛴다.
+    let old = [
+        ("202452", "104.10"),
+        ("202501", "104.25"),
+        ("202502", "null"),
+        ("202503", "104.40"),
+    ];
+    let r = process(&p, request(21, id, 200, week(&old))).await;
+    assert_eq!(counts(&r), (ProcessStatus::Success, 3, 0, 0, 1));
+
+    // run 22: 새 기준으로 전체를 다시 받았다. 과거 값이 모두 바뀌고 옛 기준 값은 남지 않는다.
+    let new = [
+        ("202452", "99.71"),
+        ("202501", "99.86"),
+        ("202502", "null"),
+        ("202503", "100.00"),
+        ("202504", "100.12"),
+    ];
+    let r = process(&p, request(22, id, 200, week(&new))).await;
+    assert_eq!(counts(&r), (ProcessStatus::Success, 1, 3, 0, 1));
+
+    let client = pool.get().await.unwrap();
+    let rows: Vec<(String, String, String)> = client
+        .query(
+            "SELECT period_start::text, value_raw, cycle FROM observation WHERE indicator_id = $1 ORDER BY period_start",
+            &[&id],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| (row.get(0), row.get(1), row.get(2)))
+        .collect();
+    let want = [
+        ("2024-12-23", "99.71"),
+        ("2024-12-30", "99.86"),
+        ("2025-01-13", "100.00"),
+        ("2025-01-20", "100.12"),
+    ]
+    .map(|(d, v)| (d.to_string(), v.to_string(), "W".to_string()));
+    assert_eq!(rows, want);
+
+    // 월간. 응답 단위 "지수"는 저장하지 않는다.
+    let body = reb_body("A_2024_00019", "500001", "100001", &[("202611", "100.5")]);
+    let r = process(&p, request(23, "reb-jeonse-kr-m", 200, body)).await;
+    assert_eq!(counts(&r), (ProcessStatus::Success, 1, 0, 0, 0));
+    let units: i64 = client
+        .query_one(
+            "SELECT count(*) FROM indicator WHERE source_code = 'reb' AND source_unit IS NOT NULL",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(units, 0);
+}

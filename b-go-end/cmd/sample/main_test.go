@@ -29,6 +29,8 @@ func TestNormalize(t *testing.T) {
 			apiData, "DT_1DA7001S-T90-0-1-Q-2024-2025.json"},
 		{Request{Source: "kosis", API: "meta", Stat: "DT_1DA7001S", MetaType: "ITM"}, apiMeta, "DT_1DA7001S-meta-ITM.json"},
 		{Request{Source: "data-go-kr", Stat: "069500", Start: "20260901", End: "20261022"}, apiPrice, "069500-D-20260901-20261022.json"},
+		{Request{Source: "reb", Stat: "T1", Item: "10001", Classes: []string{"50001"}, Cycle: "WK", Start: "202601", End: "202649"},
+			apiTable, "T1-10001-50001-WK-202601-202649.json"},
 		{Request{Source: "ecos", API: "items", Stat: "722Y001", Name: "my-items"}, apiItems, "my-items.json"},
 		// 기관 코드를 넣으면 파일 이름 앞에 붙는다.
 		{Request{Source: "kosis", Org: "118", Stat: "DT_118N_X", Item: "T1", Classes: []string{"0"}, Cycle: "M", Start: "202401", End: "202403"},
@@ -61,6 +63,8 @@ func TestNormalizeErrors(t *testing.T) {
 		"folder":  {Source: "ecos", API: "items", Stat: "x", Name: "../x"},
 		"hidden":  {Source: "ecos", API: "items", Stat: "x", Name: ".x"},
 		// 기관 코드는 KOSIS에만 쓴다.
+		// 부동산원은 지역(CLS_ID)이 하나 있어야 한다.
+		"reb class":      {Source: "reb", Stat: "T1", Item: "10001", Cycle: "WK", Start: "202601", End: "202649"},
 		"org ecos":       {Source: "ecos", API: "items", Stat: "722Y001", Org: "101"},
 		"org data-go-kr": {Source: "data-go-kr", Stat: "069500", Start: "20260901", End: "20261022", Org: "101"},
 		"org folder":     {Source: "kosis", API: "meta", Stat: "x", MetaType: "ITM", Org: "../1"},

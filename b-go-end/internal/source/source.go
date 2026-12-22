@@ -1,4 +1,4 @@
-// Package source는 제공처(ECOS, KOSIS, 공공데이터포털)가 따르는 공통 약속을 둔다.
+// Package source는 제공처(ECOS, KOSIS, 공공데이터포털, 한국부동산원)가 따르는 공통 약속을 둔다.
 package source
 
 import (
@@ -47,10 +47,14 @@ type Source interface {
 	// LastPage는 응답 본문에 적힌 전체 행 수로 마지막 페이지 번호를 돌려준다.
 	// 페이지를 나누지 않는 제공처이거나 전체 행 수를 읽을 수 없으면(오류 응답 등) 1이다.
 	LastPage(body []byte) int
-	// Period는 날짜 t가 들어 있는 기간을 cycle(D/M/Q/A)의 요청 형식으로 돌려준다(설계서 5.1).
+	// Period는 날짜 t가 들어 있는 기간을 cycle(D/W/M/Q/A)의 요청 형식으로 돌려준다(설계서 5.1).
 	// 제공처가 받지 않는 주기면 오류다.
 	Period(cycle string, t time.Time) (string, error)
 }
+
+// FullRefetch는 수집할 때마다 차트 기간 전체를 다시 받아야 하는 제공처다(KEDP001-D027 결론 4).
+// 이것을 갖추지 않은 제공처는 마지막 관측값의 기간부터 받는다.
+type FullRefetch interface{ FullRefetch() }
 
 // Pages는 전체 행 수 total을 size개씩 나눈 페이지 수다. 0 이하면 1이다.
 func Pages(total, size int) int {

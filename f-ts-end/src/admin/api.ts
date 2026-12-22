@@ -3,7 +3,7 @@
 import { ApiError, type Cycle, type ErrorBody } from '../api.ts'
 import { apiError, apiNetworkError } from '../events.ts'
 
-export type SourceCode = 'ecos' | 'kosis' | 'data-go-kr'
+export type SourceCode = 'ecos' | 'kosis' | 'data-go-kr' | 'reb'
 
 /** 로그인 상태(5.3). */
 export interface Session {

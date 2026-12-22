@@ -139,6 +139,7 @@ func TestNotFound(t *testing.T) {
 		"/openapi/Param/statisticsParameterData.do?tblId=../x&itmId=T1&prdSe=M",
 		"/openapi/Param/statisticsParameterData.do?tblId=DT_MLTM_2080&itmId=13103792722T1&objL1=13102792722A.0001&objL2=13102792722B.0001&objL3=13102792722C.0001&prdSe=M",
 		"/api/StatisticSearch/KEY/json/kr/1/1000/404Y014/M/201610/202610/*AA",
+		"/r-one/openapi/SttsApiTblData.do?STATBL_ID=T1&ITM_ID=10001&CLS_ID=50001&DTACYCLE_CD=WK",
 		"/other",
 	} {
 		resp, err := http.Get(srv.URL + path)
