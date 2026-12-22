@@ -1,6 +1,8 @@
 # KEDP Docker image 만들기 안내서
 
 이 문서는 **image를 만들고(build) 실행 서버로 보내는 과정**을 자세히 설명한다.
+
+- 2026-12 기준 실행 서버는 **lenovo-debian**이다. 이 문서의 `macpro-debian`은 "실행 서버"로 읽고, 명령에는 지금 서버의 Host 이름을 넣는다. 새 버전을 올리는 짧은 순서는 `deploy/README.md` 7장이다.
 - 대상 파일: `deploy/build.sh`, Dockerfile 3개, `.dockerignore`, `deploy/send.sh`
 - 서버에서 띄우기, 백업, 되돌리기: `docs/docker-deploy.md`
 - 배포 방식은 세 가지다(A, B, C). 이 문서의 1~11장은 A다. 비교와 PR 중심 배포 규칙은 12장(KEDP001-D025)
@@ -347,7 +349,7 @@ docker save $images | gzip -1 | ssh "$host" 'gunzip | docker load'
 
 - 파일을 디스크에 저장하지 않고 **흐름(pipe)으로 바로 보낸다.** 그래서 양쪽 모두 임시 파일이 남지 않는다.
 - macpro-debian의 계정은 `docker` group에 있어야 한다(sudo 없이 `docker load`).
-- registry(Docker Hub, GHCR)는 쓰지 않는다. 계정이나 token을 더 관리하지 않아도 된다(KEDP001-D023).
+- 이 방식(A)은 registry(Docker Hub, GHCR)를 쓰지 않는다. GHCR를 쓰는 방식(B)은 12.4다(KEDP001-D025).
 
 보낸 뒤에는 macpro-debian에서 tag를 바꾸고 다시 띄운다(`docs/docker-deploy.md` 7장).
 

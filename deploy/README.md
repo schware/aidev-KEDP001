@@ -1,9 +1,12 @@
 # deploy
 
-KEDP를 실행 서버(macpro-debian)에서 돌리는 파일과 순서다(KEDP001-D023, D020, D002, D012, D018).
+KEDP를 실행 서버(lenovo-debian)에서 돌리는 파일과 순서다(KEDP001-D023, D025, D020, D002, D012, D018).
 
-- image는 개발 서버(dell-debian)에서 **하나씩** 만들고, `docker save` → SSH → `docker load`로 옮긴다. registry는 쓰지 않는다.
-- macpro-debian에는 소스를 두지 않는다. image, `compose.yaml`, `.env`, 관리자 계정 파일, `backup.sh`만 둔다.
+**이미 돌고 있는 서버에 새 버전을 올리려면 7장만 보면 된다.** 1~4장은 서버에 처음 설치할 때 쓴다.
+
+- 실행 서버는 지금 lenovo-debian이다. 결정 문서(D020, D023, D025)와 `docs/`에는 처음 정한 이름 `macpro-debian`이 남아 있다. 같은 "실행 서버"로 읽는다.
+- image는 GitHub Actions에서 만들어 GHCR에서 받거나(7.1), 개발 서버(dell-debian)에서 **하나씩** 만들어 `docker save` → SSH → `docker load`로 옮긴다(1장, 2장).
+- lenovo-debian에는 소스를 두지 않는다. image, `compose.yaml`, `.env`, 관리자 계정 파일, `backup.sh`만 둔다.
 - 서버 주소, 계정, 비밀번호, 키, 허용 IP는 이 저장소에 쓰지 않는다. SSH 접속은 dell-debian의 `~/.ssh/config` Host 이름으로 한다.
 
 ```text
@@ -30,8 +33,9 @@ KEDP를 실행 서버(macpro-debian)에서 돌리는 파일과 순서다(KEDP001
 | `.env.example` | 실행 서버 `.env`에 넣을 이름 목록(값 없음) |
 | `nginx/default.conf` | nginx 설정. `kedp-nginx` image에 들어간다 |
 | `build.sh` | image 3개를 하나씩 만든다(dell-debian) |
-| `send.sh` | image 3개를 SSH로 보낸다(dell-debian → macpro-debian) |
-| `backup.sh` | kedp DB 백업, 14일보다 오래된 파일 지우기(macpro-debian, crontab) |
+| `send.sh` | image 3개를 SSH로 보낸다(dell-debian → lenovo-debian) |
+| `send-artifact.sh` | GitHub artifact의 image를 받아 SSH로 보낸다(KEDP001-D025의 C) |
+| `backup.sh` | kedp DB 백업, 14일보다 오래된 파일 지우기(lenovo-debian, crontab) |
 
 image:
 
@@ -72,16 +76,16 @@ docker images 'kedp-*'
 - 처음 만들 때 시간: go 약 1분, rust 약 5분, nginx 약 1분(dell-debian 시험 때. base image 받는 시간 제외).
 - 고친 파일이 있는 채로 tag 없이 만들면 tag 끝에 `-dirty`가 붙는다. 배포용은 commit한 상태로 만든다.
 
-## 2. image 보내기 (dell-debian → macpro-debian)
+## 2. image 보내기 (dell-debian → lenovo-debian)
 
 ```sh
 deploy/send.sh <SSH Host 이름> <tag>
 ```
 
-- `<SSH Host 이름>`은 dell-debian `~/.ssh/config`의 Host다. macpro-debian 계정은 `docker` group이어야 한다.
+- `<SSH Host 이름>`은 dell-debian `~/.ssh/config`의 Host다. lenovo-debian 계정은 `docker` group이어야 한다.
 - `compose.yaml`, `backup.sh`가 바뀌었으면 함께 복사한다(4장).
 
-## 3. macpro-debian에 필요한 것
+## 3. lenovo-debian에 필요한 것
 
 - Docker Engine과 Compose plugin(`docker compose version`)
 - 사용하는 계정이 `docker` group에 들어 있다
@@ -100,7 +104,7 @@ deploy/send.sh <SSH Host 이름> <tag>
 ```
 
 ```sh
-# macpro-debian
+# lenovo-debian
 sudo mkdir -p /srv/projects/kedp /srv/projects/kedp-backup
 sudo chown "$USER": /srv/projects/kedp /srv/projects/kedp-backup
 chmod 700 /srv/projects/kedp-backup
@@ -124,7 +128,7 @@ chmod 700 /srv/projects/kedp-backup
 
 dell-debian과 달라지는 주소는 `compose.yaml`이 정한다. `.env`에 있어도 쓰지 않으므로 넣지 않아도 된다.
 
-| 이름 | dell-debian | macpro-debian(compose가 넣는 값) |
+| 이름 | dell-debian | lenovo-debian(compose가 넣는 값) |
 | --- | --- | --- |
 | `KEDP_DB_HOST`, `KEDP_DB_PORT`, `KEDP_DB_NAME` | kedp-postgres 주소, 포트, `kedp` | `postgres`, `5432`, `kedp` |
 | `KEDP_PROCESSOR_ADDR` | Rust 주소(비우면 127.0.0.1:50051) | rust는 `0.0.0.0:50051`에서 열고, go는 `rust:50051`로 부른다 |
@@ -135,11 +139,11 @@ dell-debian과 달라지는 주소는 `compose.yaml`이 정한다. `.env`에 있
 허용 IP:
 
 - go는 내부 network(`KEDP_TRUSTED_PROXIES`)에서 온 요청만 `X-Forwarded-For`를 믿는다. nginx는 이 값을 실제 접속 주소로 덮어쓰므로, 요청한 쪽이 꾸민 `X-Forwarded-For`는 쓰이지 않는다.
-- macpro-debian 자신에서 `curl http://127.0.0.1:<포트>`로 부르면 nginx에는 Docker gateway 주소(내부 network 대역)로 보인다. 그래서 `KEDP_ADMIN_ALLOW_IPS`에 `KEDP_NET_SUBNET`을 넣지 않는다(넣으면 서버 안의 모든 요청이 허용된다).
+- lenovo-debian 자신에서 `curl http://127.0.0.1:<포트>`로 부르면 nginx에는 Docker gateway 주소(내부 network 대역)로 보인다. 그래서 `KEDP_ADMIN_ALLOW_IPS`에 `KEDP_NET_SUBNET`을 넣지 않는다(넣으면 서버 안의 모든 요청이 허용된다).
 
 ### 관리자 계정 파일
 
-dell-debian에서 만들어 보낸다(macpro-debian에는 Go가 없다).
+dell-debian에서 만들어 보낸다(lenovo-debian에는 Go가 없다).
 
 ```sh
 # dell-debian
@@ -148,7 +152,7 @@ go run ./cmd/adminpass -account <계정> > ~/kedp-admin    # 비밀번호를 두
 chmod 600 ~/kedp-admin
 scp ~/kedp-admin <Host>:/srv/projects/kedp/admin && rm ~/kedp-admin
 
-# macpro-debian: go container(사용자 65532)만 읽게 한다
+# lenovo-debian: go container(사용자 65532)만 읽게 한다
 sudo chown 65532:65532 /srv/projects/kedp/admin && sudo chmod 400 /srv/projects/kedp/admin
 ```
 
@@ -156,7 +160,7 @@ sudo chown 65532:65532 /srv/projects/kedp/admin && sudo chmod 400 /srv/projects/
 
 ## 4. 처음 옮기기 (DB 포함)
 
-dell-debian의 kedp DB(계정 `kedp_go`, `kedp_rust` 포함)를 macpro-debian으로 옮긴다. 아래에서 `SU`는 dell-debian `kedp-postgres`의 관리 계정이다(`b-sql-db/README.md`).
+dell-debian의 kedp DB(계정 `kedp_go`, `kedp_rust` 포함)를 lenovo-debian으로 옮긴다. 아래에서 `SU`는 dell-debian `kedp-postgres`의 관리 계정이다(`b-sql-db/README.md`).
 
 ### 4.1 dell-debian: image 만들고 보내기
 
@@ -195,7 +199,7 @@ docker exec kedp-postgres psql -X -U "$SU" -d kedp -At -c \
 scp ~/kedp-move/roles.sql ~/kedp-move/kedp.dump <Host>:/srv/projects/kedp-backup/
 ```
 
-### 4.3 macpro-debian: postgres만 띄워 되살리기
+### 4.3 lenovo-debian: postgres만 띄워 되살리기
 
 ```sh
 cd /srv/projects/kedp
@@ -219,7 +223,7 @@ SQL
 rm /srv/projects/kedp-backup/roles.sql                          # 비밀번호 hash가 들어 있다
 ```
 
-### 4.4 macpro-debian: 나머지 띄우기와 확인
+### 4.4 lenovo-debian: 나머지 띄우기와 확인
 
 ```sh
 docker compose up -d
@@ -233,7 +237,7 @@ docker compose logs --tail 20 go rust                   # go: event=processor.ch
 
 ## 5. 확인 명령
 
-macpro-debian에서(`P`는 `KEDP_HTTP_PORT`, 비웠으면 80):
+lenovo-debian에서(`P`는 `KEDP_HTTP_PORT`, 비웠으면 80):
 
 ```sh
 P=80
@@ -260,7 +264,7 @@ docker compose logs --since 24h go | grep -E 'event=(collect\.finish|schedule\.n
 
 허용 IP의 PC 브라우저에서:
 
-1. `http://<macpro-debian>:<포트>/` 메인 화면 카드, 카드 하나를 눌러 상세 화면, 그 주소에서 새로고침
+1. `http://<lenovo-debian>:<포트>/` 메인 화면 버튼 7개, 버튼 → 카드 → 상세 화면, 그 주소에서 새로고침
 2. `/admin/login` 로그인 → Dashboard 관리 목록이 보인다
 3. API 관리에서 수집 시각과 제공처 상태(마지막 수집)가 보인다
 4. 허용 IP가 아닌 기기(휴대폰 등)에서 `/admin/login` → "허용된 주소가 아닙니다"
@@ -299,43 +303,110 @@ docker compose up -d
 
 ## 7. 다음 배포부터
 
-```sh
-# dell-debian
-cd /srv/projects/aidev-kedp001 && git switch main && git pull
-deploy/build.sh                                 # 새 tag
-deploy/send.sh <Host> <새 tag>
-scp deploy/compose.yaml deploy/backup.sh <Host>:/srv/projects/kedp/    # 바뀌었을 때만
+배포 방식은 세 가지이고 배포할 때마다 하나를 고른다(KEDP001-D025, `docs/deploy-methods.md`). 아래 7.1은 **GitHub에서 만들고 lenovo-debian이 직접 받는 방식(B)**이다. 2026-12-23 배포에 썼다. lenovo-debian에 `gh`나 로그인이 필요 없다. dell-debian에서 만드는 방식(A)은 7.3이다.
 
-# macpro-debian
+### 7.1 순서 (B: GitHub build + GHCR)
+
+**① build** (dell-debian, 또는 GitHub 웹 → Actions → build-ghcr → Run workflow)
+
+```sh
+cd /srv/projects/aidev-kedp001
+gh run list --branch main --limit 2                     # main의 test, secret-scan이 success인지
+gh workflow run build-ghcr.yml --ref main
+gh run list --workflow build-ghcr.yml --limit 1         # completed success가 될 때까지 기다린다(약 3분)
+git fetch -q && git rev-parse --short=7 origin/main     # 새 tag
+```
+
+**② 지금 상태 적어 두기** (여기부터 lenovo-debian. 수집 시각 전후는 피한다)
+
+```sh
 cd /srv/projects/kedp
-sed -i 's/^KEDP_IMAGE_TAG=.*/KEDP_IMAGE_TAG=<새 tag>/' .env
-docker compose up -d                            # image가 바뀐 container만 다시 만든다
-docker compose ps && docker compose logs --tail 20 go
+T=<새 tag>
+grep -E '^KEDP_IMAGE_(TAG|PREFIX)=' .env                # 되돌릴 때 쓴다
+```
+
+**③ 새 image 받기.** 여기서 실패하면 멈춘다. 돌고 있는 서비스는 그대로다.
+
+```sh
+sed -i -e 's#^KEDP_IMAGE_PREFIX=.*#KEDP_IMAGE_PREFIX=ghcr.io/schware/#' \
+       -e "s/^KEDP_IMAGE_TAG=.*/KEDP_IMAGE_TAG=$T/" .env
+docker compose config --images                          # ghcr.io/schware/kedp-*:<새 tag> 3개
+docker compose pull go rust nginx
+```
+
+- `not found`: build가 아직 끝나지 않았거나 실패했다. image는 go → rust → nginx 순서로 올라간다. ①의 `success`를 보고 다시 받는다.
+- 배포를 미루면 `.env`의 두 값을 ②에서 적어 둔 값으로 되돌려 둔다. 그대로 두면 다음 `up -d` 때 새 tag로 뜬다.
+
+**④ 바뀐 것이 있을 때만**
+
+- `.env`에 새 이름이 생겼는지: PR의 `deploy/.env.example` 변경을 본다.
+- `compose.yaml`이 바뀌었으면 차이를 보고 바꾼다. 서버에만 있는 파일(`compose.override.yaml` 등)은 건드리지 않는다.
+
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/schware/aidev-KEDP001/$T/deploy/compose.yaml -o compose.new.yaml
+  diff compose.yaml compose.new.yaml
+  mv compose.new.yaml compose.yaml
+  ```
+
+- DB migration: 7.2를 한다. **새 migration이 없는 배포여도 7.2의 확인 명령은 돌린다.** 이전 배포에서 빠진 것이 있을 수 있다.
+
+**⑤ 띄우고 확인**
+
+```sh
+docker compose up -d
+docker compose ps -a                                    # go, rust, nginx가 모두 새 tag로 running
+docker compose logs --tail 20 go rust                   # event=processor.check ok=true, event=server.start
+```
+
+지표나 수집이 바뀐 배포면 바로 한 번 수집해 본다(제공처 전체를 수집한다).
+
+```sh
+docker compose exec go /kedp-server -once
+docker compose logs --since 10m go | grep -E 'event=collect\.(indicator|finish)' | grep -vE 'status=success'
 ```
 
 - 관리자 session은 서버 메모리에 있으므로 go를 다시 띄우면 다시 로그인한다.
-- 이전 tag image는 되돌릴 때 쓰므로 바로 지우지 않는다. 몇 번 배포한 뒤 `docker image rm kedp-go:<옛 tag> …`로 지운다.
+- GHCR에는 최근 5개 버전만 남는다. lenovo-debian에도 그 5개만 남기고 더 옛 image는 `docker image rm`으로 지운다.
 
-### DB migration이 생겼을 때
+### 7.2 DB migration
 
-새 migration(`b-sql-db/migrations/NNNN_*.up.sql`)은 image에 들어 있지 않다. 파일을 보내서 적용한다.
+migration은 image에 들어 있지 않다. 먼저 **빠진 것이 있는지** 본다(읽기만 한다).
 
 ```sh
-# dell-debian
-scp b-sql-db/migrations/NNNN_name.up.sql <Host>:/srv/projects/kedp-backup/
-
-# macpro-debian: 백업 → 수집 멈춤 → 적용 → 새 image로 띄우기
 cd /srv/projects/kedp
-./backup.sh
-docker compose stop go
-docker compose exec -T postgres sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d kedp' \
-  < /srv/projects/kedp-backup/NNNN_name.up.sql
-# .env의 KEDP_IMAGE_TAG를 새 tag로 바꾼 뒤
-docker compose up -d
+R=https://raw.githubusercontent.com/schware/aidev-KEDP001/$T/b-sql-db
+curl -fsSL $R/checks/applied.sql |
+  docker compose exec -T postgres sh -c 'psql -X -At -U "$POSTGRES_USER" -d kedp'
 ```
 
-- migration 파일은 `BEGIN`/`COMMIT`으로 감싸 있어 실패하면 아무것도 바뀌지 않는다(`b-sql-db/README.md`).
-- 적용한 뒤 파일은 지운다.
+`|f`인 줄이 아직 적용하지 않은 migration이다. 모두 `|t`면 할 것이 없다. 있으면 **7.1 ③에서 새 image를 받은 뒤** 번호 순서대로 하나씩 적용한다.
+
+```sh
+./backup.sh && docker compose stop go                   # 백업, 수집 멈춤(화면에 데이터가 잠시 안 나온다)
+
+N=<NNNN_이름>                                           # 예: 0009_reb. 빠진 것마다 번호 순서대로 반복
+curl -fsSL $R/migrations/$N.up.sql -o /tmp/$N.up.sql &&
+  docker compose exec -T postgres sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d kedp' < /tmp/$N.up.sql
+```
+
+- 끝에 `COMMIT`이 나와야 다음으로 간다. 파일은 `BEGIN`/`COMMIT`으로 감싸 있어 실패하면 아무것도 바뀌지 않는다.
+- migration마다 적용 전 확인과 주의할 것은 `b-sql-db/README.md`에 있다.
+- 모두 적용했으면 확인 명령을 한 번 더 돌려 `|f`가 없는지 보고 7.1 ⑤로 간다.
+
+### 7.3 dell-debian에서 만들 때 (A)
+
+GitHub를 쓸 수 없을 때 등에 쓴다. 7.1의 ①과 ③만 다르다.
+
+```sh
+# dell-debian (① 대신)
+cd /srv/projects/aidev-kedp001 && git switch main && git pull
+deploy/build.sh && deploy/send.sh lenovo-debian <새 tag>
+
+# lenovo-debian (③ 대신). PREFIX를 비운다
+cd /srv/projects/kedp
+sed -i -e 's#^KEDP_IMAGE_PREFIX=.*#KEDP_IMAGE_PREFIX=#' -e 's/^KEDP_IMAGE_TAG=.*/KEDP_IMAGE_TAG=<새 tag>/' .env
+docker images 'kedp-*' | grep <새 tag>                  # go, rust, nginx 3개가 있을 때만 이어서 한다
+```
 
 ## 8. 되돌리기
 
@@ -343,11 +414,12 @@ docker compose up -d
 
 ```sh
 cd /srv/projects/kedp
-docker images 'kedp-*'                                       # 남아 있는 tag
+docker images | grep kedp-                                   # 남아 있는 이름과 tag
 sed -i 's/^KEDP_IMAGE_TAG=.*/KEDP_IMAGE_TAG=<이전 tag>/' .env
 docker compose up -d
 ```
 
+- `KEDP_IMAGE_PREFIX`도 그 버전을 받은 방식에 맞춘다. GHCR에서 받았으면 `ghcr.io/schware/`, dell-debian에서 보냈으면 비운다. `docker images`에 보이는 이름과 같아야 한다.
 - 그 배포에서 migration을 적용했다면 image만 되돌리면 DB와 맞지 않을 수 있다. migration의 `down.sql`을 같은 방법으로 적용하거나, 적용 전에 만든 백업으로 되살린다(6장).
 
 ## 9. dell-debian에서 시험 (kedp-check)
