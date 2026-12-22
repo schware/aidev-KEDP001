@@ -38,6 +38,12 @@ type run struct {
 type fakeStore struct {
 	targets []store.Target
 	runs    []*run
+	cleared []string
+}
+
+func (s *fakeStore) ClearRefetch(_ context.Context, ind config.Indicator) error {
+	s.cleared = append(s.cleared, ind.ID)
+	return nil
 }
 
 func (s *fakeStore) Targets(context.Context, time.Time) ([]store.Target, error) {
@@ -159,6 +165,48 @@ func TestRunPages(t *testing.T) {
 	want := run{source: "ecos", indicator: "ecos-base-rate", trigger: "manual", status: "success", rows: 33}
 	if *st.runs[0] != want {
 		t.Errorf("run = %+v, want %+v", *st.runs[0], want)
+	}
+}
+
+// 다시 받기 표시는 성공했을 때만 끈다. 실패하거나 자료가 없으면 남겨 다음 수집에서 다시 받는다(Issue #113).
+func TestRunClearsRefetchOnSuccess(t *testing.T) {
+	respond := func(st kedpv1.ProcessStatus) func(*kedpv1.ProcessPageRequest) (*kedpv1.ProcessPageResponse, error) {
+		return func(*kedpv1.ProcessPageRequest) (*kedpv1.ProcessPageResponse, error) {
+			return &kedpv1.ProcessPageResponse{Status: st}, nil
+		}
+	}
+	for _, tt := range []struct {
+		name    string
+		refetch bool
+		status  kedpv1.ProcessStatus
+		cleared int
+	}{
+		{"success", true, kedpv1.ProcessStatus_PROCESS_STATUS_SUCCESS, 1},
+		{"no data", true, kedpv1.ProcessStatus_PROCESS_STATUS_NO_DATA, 0},
+		{"error", true, kedpv1.ProcessStatus_PROCESS_STATUS_ERROR, 0},
+		{"not marked", false, kedpv1.ProcessStatus_PROCESS_STATUS_SUCCESS, 0},
+	} {
+		target := ecosTarget("a")
+		target.LastPeriod, target.Refetch = date(2026, 9, 1), tt.refetch
+		st := &fakeStore{targets: []store.Target{target}}
+		var path string
+		c := newCollector(t, func(w http.ResponseWriter, r *http.Request) {
+			path = r.URL.Path
+			fmt.Fprint(w, ecosBody(1))
+		}, testKey, st, &fakeProcessor{respond: respond(tt.status)})
+		if _, err := c.Run(context.Background(), store.TriggerManual); err != nil {
+			t.Fatal(err)
+		}
+		if len(st.cleared) != tt.cleared {
+			t.Errorf("%s: cleared %v, want %d", tt.name, st.cleared, tt.cleared)
+		}
+		want := "/202609/202610/"
+		if tt.refetch {
+			want = "/201610/202610/"
+		}
+		if !strings.Contains(path, want) {
+			t.Errorf("%s: requested range is not %s", tt.name, want)
+		}
 	}
 }
 
@@ -321,6 +369,8 @@ func TestRange(t *testing.T) {
 		{"first: chart period", ecosSrc, ecosTarget("a"), "201610", "202610"},
 		{"next: from last period", ecosSrc, store.Target{
 			Indicator: ecosTarget("a").Indicator, LastPeriod: date(2026, 9, 1), FirstStart: date(2016, 10, 30)}, "202609", "202610"},
+		{"refetch: chart period", ecosSrc, store.Target{
+			Indicator: ecosTarget("a").Indicator, LastPeriod: date(2026, 9, 1), FirstStart: date(2016, 10, 30), Refetch: true}, "201610", "202610"},
 		{"kosis year", kosisSrc, store.Target{
 			Indicator: config.Indicator{Source: "kosis", Cycle: "A"}, FirstStart: date(2006, 10, 30)}, "2006", "2026"},
 		{"reb: first", rebSrc, store.Target{Indicator: rebWeek, FirstStart: date(2021, 10, 30)}, "202141", "202646"}, // 앞뒤 2주씩 넓다(#110)

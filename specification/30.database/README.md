@@ -110,13 +110,13 @@
 
 # 4. 테이블
 
-정의는 `b-sql-db/migrations/0001_schema.up.sql`(방문자 수는 `0003_visits.up.sql`, 지표 구분은 `0004_category.up.sql`, 응답 단위는 `0008_rust_source_unit.up.sql`, 한국부동산원과 주간 주기는 `0009_reb.up.sql`)이 기준이다. 아래는 칼럼의 뜻과 규칙만 적는다.
+정의는 `b-sql-db/migrations/0001_schema.up.sql`(방문자 수는 `0003_visits.up.sql`, 지표 구분은 `0004_category.up.sql`, 응답 단위는 `0008_rust_source_unit.up.sql`, 한국부동산원과 주간 주기는 `0009_reb.up.sql`, 다시 받기 표시는 `0010_cpi_2025.up.sql`)이 기준이다. 아래는 칼럼의 뜻과 규칙만 적는다.
 
 | 테이블 | 역할 | 주요 칼럼 |
 | --- | --- | --- |
 | `source` | 제공처 목록 | `code`(`ecos`, `kosis`, `data-go-kr`, `reb`), `name`. migration이 네 행을 넣는다 |
 | `category` | 지표 구분 (4.3) | `code`(기본 키, 예: `money`), `name`(화면 이름), `sort_order`(화면에서 구분을 놓는 순서). migration이 9행을 넣는다 |
-| `indicator` | 지표 정의. `indicators.yaml`을 대신한다 | `id`(예: `ecos-base-rate`, 화면 주소 `/indicator/{id}`에도 사용. 소문자·숫자·`-`만), `name`, `category_code`(구분, 꼭 있음, 4.3), `source_code`, `org_id`(KOSIS), `stat_code`, `item_code`(공공데이터포털은 비움), `classes`(text 배열, KOSIS objL1…, 부동산원 `CLS_ID` 하나), `value_field`(공공데이터포털 값 항목, `clpr`), `cycle`(D/W/M/Q/A), `unit`(관리자 단위), `source_unit`(응답 단위), `created_at`, `updated_at` |
+| `indicator` | 지표 정의. `indicators.yaml`을 대신한다 | `id`(예: `ecos-base-rate`, 화면 주소 `/indicator/{id}`에도 사용. 소문자·숫자·`-`만), `name`, `category_code`(구분, 꼭 있음, 4.3), `source_code`, `org_id`(KOSIS), `stat_code`, `item_code`(공공데이터포털은 비움), `classes`(text 배열, KOSIS objL1…, 부동산원 `CLS_ID` 하나), `value_field`(공공데이터포털 값 항목, `clpr`), `cycle`(D/W/M/Q/A), `unit`(관리자 단위), `source_unit`(응답 단위), `refetch`(다시 받기 표시, 기본 꺼짐, 0010), `created_at`, `updated_at` |
 | `indicator_display` | 화면 설정 (Dashboard 관리) | `indicator_id`, `is_visible`(기본 꺼짐), `sort_order`, `chart_period`(interval, 예: `10 years`), `number_format`(jsonb), `date_format`, `notice`(안내 문구, 없으면 비움) |
 | `indicator_relation` | 관련 지표 | `indicator_id`, `related_indicator_id`, `sort_order`. 자기 자신은 넣지 못한다 |
 | `app_setting` | 전체 설정 | `key`, `value`, `updated_at`. migration이 `collect_time` = `06:00`(Asia/Seoul, KEDP001-D019), `visit_total_base` = `0`(전체 방문자 수의 시작값, 0003)을 넣는다 |
@@ -230,6 +230,7 @@
 
 - 결정: B. 값이 실제로 달라졌을 때만 이력에 남긴다.
 - 이력은 `observation`의 트리거(`observation_keep_history`)가 남긴다. Rust는 `observation`만 덮어쓴다(`INSERT … ON CONFLICT … DO UPDATE`).
+- `indicator.refetch`가 참인 지표는 다음 수집에서 차트 기간 전체를 다시 받는다. 관리자가 제공처 코드를 바꾸면 켜지고, 수집에 성공하면 Go가 끈다. 관측값은 지우지 않고 덮어쓰므로 달라진 값의 이전 값은 이력에 남는다. 차트 기간보다 앞선 값은 그대로 남는다(Issue #113).
 - 부동산원은 수집할 때마다 차트 기간 전체를 다시 받는다. 지수의 기준 시점이 바뀌면 차트 기간의 값이 모두 덮어써지고, 이전 값이 그만큼 이력에 남는다(KEDP001-D027).
 - 값은 숫자로 비교한다. `3.5`를 `3.50`으로 다시 쓰면 이력이 남지 않는다.
 

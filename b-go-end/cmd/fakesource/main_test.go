@@ -100,6 +100,8 @@ func TestSameTable(t *testing.T) {
 		{kos("DT_1DA7001S", "T80", "0"), "kosis/DT_1DA7001S-T80-0-M-202401-202609.json"},
 		{kos("DT_1J22042", "T03", "0"), "kosis/DT_1J22042-T03-0-M-202401-202609.json"},
 		{kos("DT_1J22042", "T03", "4"), "kosis/DT_1J22042-T03-4-M-202401-202609.json"},
+		{kos("DT_1M25042", "A", "0"), "kosis/DT_1M25042-A-0-M-201601-202612.json"},
+		{kos("DT_1M25042", "A", "4"), "kosis/DT_1M25042-A-4-M-201601-202612.json"},
 		{kos("DT_1DA7002S", "T90", "75"), "kosis/DT_1DA7002S-T90-75-M-202401-202609.json"},
 		{kos("DT_1DA7002S", "T10", "63"), "kosis/DT_1DA7002S-T10-63-M-202401-202609.json"},
 		// 분류가 둘

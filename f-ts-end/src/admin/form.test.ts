@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import type { AdminIndicator } from './api.ts'
 import {
   addBody,
+  changedCodes,
   collectTimeError,
+  editableCodes,
   editBody,
+  editFromIndicator,
   emptyAddForm,
   parseClasses,
   parseVisitBase,
-  settingsFromIndicator,
   sourceFields,
   validateAdd,
   validateEdit,
@@ -149,12 +151,13 @@ describe('편집', () => {
     decimals: 2,
     notice: null,
     related: ['kosis-employment-rate'],
+    refetch: false,
   }
 
   it('지표에서 칸을 만들고 그대로 보내면 같은 값이다(40.api 5.6 예시)', () => {
-    const f = settingsFromIndicator(ind)
-    expect(validateEdit(f, ind.id)).toEqual({})
-    expect(editBody(f)).toEqual({
+    const f = editFromIndicator(ind)
+    expect(validateEdit(f, ind)).toEqual({})
+    expect(editBody(f, ind)).toEqual({
       name: '한국은행 기준금리',
       category: 'money',
       cycle: 'M',
@@ -167,22 +170,67 @@ describe('편집', () => {
   })
 
   it('구분을 바꿔 보낸다. 비우면 저장하지 않는다', () => {
-    expect(editBody({ ...settingsFromIndicator(ind), category: 'price' }).category).toBe('price')
-    expect(validateEdit({ ...settingsFromIndicator(ind), category: '' }, ind.id).category).toBeDefined()
+    expect(editBody({ ...editFromIndicator(ind), category: 'price' }, ind).category).toBe('price')
+    expect(validateEdit({ ...editFromIndicator(ind), category: '' }, ind).category).toBeDefined()
   })
 
   it('소수 자릿수 0도 보낸다', () => {
-    expect(editBody({ ...settingsFromIndicator(ind), decimals: '0' }).decimals).toBe(0)
+    expect(editBody({ ...editFromIndicator(ind), decimals: '0' }, ind).decimals).toBe(0)
   })
 
   it('차트 기간이 없는 지표는 넣어야 저장된다', () => {
-    const f = settingsFromIndicator({ ...ind, chart_period: null, order: null })
+    const f = editFromIndicator({ ...ind, chart_period: null, order: null })
     expect(f.periodN).toBe('')
-    expect(validateEdit(f, ind.id).chart_period).toBeDefined()
+    expect(validateEdit(f, ind).chart_period).toBeDefined()
   })
 
   it('자기 자신은 관련 지표가 될 수 없다', () => {
-    expect(validateEdit({ ...settingsFromIndicator(ind), related: [ind.id] }, ind.id).related).toBeDefined()
+    expect(validateEdit({ ...editFromIndicator(ind), related: [ind.id] }, ind).related).toBeDefined()
+  })
+})
+
+describe('편집: 제공처 코드', () => {
+  const cpi: AdminIndicator = {
+    id: 'kosis-cpi-yoy',
+    name: '소비자물가지수 전년 동월 대비',
+    category: 'price',
+    source: 'kosis',
+    stat_code: 'DT_1J22042',
+    item_code: 'T03',
+    classes: ['0'],
+    org_id: '101',
+    value_field: null,
+    cycle: 'M',
+    unit: '%',
+    source_unit: null,
+    visible: true,
+    order: 1,
+    chart_period: '10 years',
+    decimals: null,
+    notice: null,
+    related: [],
+    refetch: false,
+  }
+  const f = editFromIndicator(cpi)
+
+  it('바뀐 코드만 보낸다', () => {
+    expect(changedCodes(f, cpi)).toEqual({})
+    expect(changedCodes({ ...f, stat_code: ' DT_1M25042 ', item_code: 'A' }, cpi)).toEqual({
+      stat_code: 'DT_1M25042',
+      item_code: 'A',
+    })
+    expect(editBody({ ...f, classes: '0, 1' }, cpi).classes).toEqual(['0', '1'])
+    expect(editBody({ ...f, classes: '' }, cpi).classes).toEqual([])
+    expect(editBody(f, cpi)).not.toHaveProperty('stat_code')
+  })
+
+  it('꼭 있어야 하는 코드를 비우면 저장하지 않는다', () => {
+    const e = validateEdit({ ...f, stat_code: ' ', item_code: '', org_id: '', classes: '0,,1' }, cpi)
+    expect(Object.keys(e).sort()).toEqual(['classes', 'item_code', 'org_id', 'stat_code'])
+  })
+
+  it('value_field는 바꾸는 칸이 아니다', () => {
+    expect(editableCodes('data-go-kr').map((x) => x.field)).toEqual(['stat_code'])
   })
 })
 

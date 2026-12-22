@@ -319,7 +319,8 @@ GET /api/admin/indicators
       "chart_period": "10 years",
       "decimals": 2,
       "notice": null,
-      "related": ["kosis-employment-rate"]
+      "related": ["kosis-employment-rate"],
+      "refetch": false
     }
   ]
 }
@@ -347,6 +348,7 @@ GET /api/admin/indicators
 | `decimals` | 숫자 또는 `null` | 소수 자릿수 0~4. 없으면 받은 값 그대로 보인다 |
 | `notice` | 문자열 또는 `null` | 상세 화면 맨 위 안내 문구 |
 | `related` | 문자열 배열 | 관련 지표 id. 상세 화면에 이 순서로 보인다 |
+| `refetch` | 참/거짓 | 참이면 다음 수집에서 차트 기간 전체를 다시 받는다(읽기만, 5.6) |
 
 - 화면 설정이 없는 지표(`order`가 `null`)는 지표 수정(5.6)으로 차트 기간을 넣으면 화면 설정이 생긴다(노출 안 함, 맨 뒤).
 - 관련 지표 이름은 같은 목록에서 `id`로 찾는다.
@@ -413,7 +415,7 @@ POST /api/admin/indicators
 PUT /api/admin/indicators/{id}
 ```
 
-요청(바꿀 수 있는 칸만, 모두 보낸다):
+요청(바꿀 수 있는 칸만. 코드 네 칸을 빼고 모두 보낸다):
 
 ```json
 {
@@ -433,8 +435,12 @@ PUT /api/admin/indicators/{id}
 | `name`, `category`, `cycle`, `chart_period` | 예 | 5.5와 같다 |
 | `unit`, `decimals`, `notice` | 아니요 | 5.5와 같다. 빠지거나 `null`이면 지운다 |
 | `related` | 예 | 5.5와 같다. 관련 지표를 모두 지우려면 `[]`. 보낸 목록으로 바꾼다 |
+| `stat_code`, `item_code`, `classes`, `org_id` | 아니요 | 제공처 코드. 빠지거나 `null`이면 **그대로 둔다**. 제공처마다 꼭 있어야 하는 칸은 5.5와 같다(비우면 400) |
 
-- `id`, 제공처, 코드(`stat_code`, `item_code`, `classes`, `org_id`, `value_field`)는 바꾸지 않는다. 보내면 400 `unknown field`다. 바꾸려면 새 지표를 추가한다.
+- `id`, `source`, `value_field`는 바꾸지 않는다. 보내면 400 `unknown field`다.
+- 코드를 바꾸는 것은 제공처가 **같은 통계의 표나 코드를 바꿨을 때**만 쓴다(예: 물가 기준연도 개편, Issue #113). 다른 통계로 바꾸려면 새 지표를 추가한다. 옛 값이 같은 지표에 남기 때문이다.
+- 코드가 실제로 달라지면 `refetch`가 참이 된다. 다음 수집에서 차트 기간 전체를 새 코드로 받아 덮어쓰고, 성공하면 거짓으로 돌아간다. 실패하면 화면에는 지금 값이 그대로 보이고 다음 수집에서 다시 받는다.
+- 제공처에 그 코드가 있는지는 확인하지 않는다. 다음 수집 결과가 API 관리(5.9)에 보인다.
 - 노출과 순서는 5.7로 바꾼다.
 - 주기를 바꾸면 이전 주기의 값은 DB에 남고 화면에는 새 주기 값만 보인다(1.3, KEDP001-D022 11). 새 주기 값이 없으므로 다음 수집은 차트 기간만큼 처음부터 받는다.
 - 화면 설정이 없던 지표는 화면 설정이 생긴다(노출 안 함, 맨 뒤).

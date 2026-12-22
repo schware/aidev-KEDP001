@@ -363,6 +363,8 @@ type Indicator struct {
 	Decimals    *int     `json:"decimals"`
 	Notice      *string  `json:"notice"`
 	Related     []string `json:"related"`
+	// Refetch가 참이면 다음 수집에서 차트 기간 전체를 다시 받는다.
+	Refetch bool `json:"refetch"`
 }
 
 // IndicatorList는 GET /api/admin/indicators의 응답이다.
@@ -376,6 +378,7 @@ func indicatorOut(a store.AdminIndicator) Indicator {
 		Classes: nonNil(a.Classes), OrgID: a.OrgID, ValueField: a.ValueField, Cycle: a.Cycle,
 		Unit: a.Unit, SourceUnit: a.SourceUnit, Visible: a.Visible, Order: a.Order,
 		ChartPeriod: a.ChartPeriod, Decimals: a.Decimals, Notice: a.Notice, Related: nonNil(a.Related),
+		Refetch: a.Refetch,
 	}
 }
 
@@ -452,6 +455,10 @@ func (s *server) editIndicator(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		serverError(w, r, err)
+		return
+	}
+	if e.Codes, errs = req.codes(before); len(errs) > 0 {
+		badRequest(w, errs)
 		return
 	}
 	err = s.Store.UpdateIndicator(r.Context(), id, e)

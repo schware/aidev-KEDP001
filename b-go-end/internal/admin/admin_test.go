@@ -538,7 +538,7 @@ func TestEditIndicator(t *testing.T) {
 	if !reflect.DeepEqual(*st.edited, want) {
 		t.Errorf("edited %+v, want %+v", *st.edited, want)
 	}
-	// id, 제공처, 코드는 바꾸지 않는다. related는 꼭 보낸다.
+	// id, 제공처는 바꾸지 않는다. related는 꼭 보낸다.
 	for _, c := range []struct{ body, want string }{
 		{`{"name":"A","category":"money","cycle":"M","chart_period":"1 years","related":[],"source":"kosis"}`,
 			`{"error":"invalid input","fields":{"source":"unknown field"}}`},
@@ -560,6 +560,51 @@ func TestEditIndicator(t *testing.T) {
 		`{"name":"A","category":"money","cycle":"M","chart_period":"1 years","related":[]}`, allowedAddr, token)
 	if res.code != http.StatusNotFound || res.body != `{"error":"indicator not found"}` {
 		t.Errorf("not found: got %d %s", res.code, res.body)
+	}
+}
+
+// 코드는 보낸 칸만 바꾸고, 제공처마다 꼭 있어야 하는 코드를 비우면 저장하지 않는다(Issue #113).
+func TestEditIndicatorCodes(t *testing.T) {
+	item, org := "T03", "101"
+	st := &fakeStore{list: []store.AdminIndicator{
+		{ID: "k", Source: "kosis", StatCode: "OLD", ItemCode: &item, OrgID: &org, Classes: []string{"0"}, Cycle: "M"},
+		{ID: "e", Source: "data-go-kr", StatCode: "069500", Cycle: "D"},
+	}}
+	x := newHarness(t, st)
+	token := x.login()
+	put := func(id, codes string) response {
+		return x.do(http.MethodPut, "/api/admin/indicators/"+id,
+			`{"name":"A","category":"price","cycle":"M","chart_period":"10 years","related":[]`+codes+`}`, allowedAddr, token)
+	}
+	for _, c := range []struct {
+		body string
+		want *store.Codes
+	}{
+		{``, nil},
+		{`,"stat_code":null,"item_code":null,"classes":null,"org_id":null`, nil},
+		{`,"stat_code":" NEW ","item_code":"A"`, &store.Codes{StatCode: "NEW", ItemCode: "A", OrgID: "101", Classes: []string{"0"}}},
+		{`,"classes":["1"," 2 "]`, &store.Codes{StatCode: "OLD", ItemCode: "T03", OrgID: "101", Classes: []string{"1", "2"}}},
+		{`,"classes":[]`, &store.Codes{StatCode: "OLD", ItemCode: "T03", OrgID: "101", Classes: []string{}}},
+	} {
+		if res := put("k", c.body); res.code != http.StatusOK || !reflect.DeepEqual(st.edited.Codes, c.want) {
+			t.Errorf("%s: got %d %s, codes %+v, want %+v", c.body, res.code, res.body, st.edited.Codes, c.want)
+		}
+	}
+	st.edited = nil
+	for _, c := range []struct{ id, body, want string }{
+		{"k", `,"stat_code":" "`, `"stat_code":"required"`},
+		{"k", `,"item_code":""`, `"item_code":"required for kosis"`},
+		{"k", `,"org_id":""`, `"org_id":"required for kosis"`},
+		{"k", `,"classes":["0",""]`, `"classes":"must not contain empty codes"`},
+		{"k", `,"value_field":"clpr"`, `"value_field":"unknown field"`},
+		{"e", `,"item_code":"X"`, `"item_code":"must be empty for data-go-kr"`},
+	} {
+		if res := put(c.id, c.body); res.code != http.StatusBadRequest || !strings.Contains(res.body, c.want) {
+			t.Errorf("%s: got %d %s, want %s", c.body, res.code, res.body, c.want)
+		}
+	}
+	if st.edited != nil {
+		t.Errorf("invalid codes were saved: %+v", st.edited)
 	}
 }
 

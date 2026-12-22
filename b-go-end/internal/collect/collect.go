@@ -16,6 +16,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/schware/aidev-KEDP001/b-go-end/internal/config"
 	"github.com/schware/aidev-KEDP001/b-go-end/internal/fetch"
 	"github.com/schware/aidev-KEDP001/b-go-end/internal/kedpv1"
 	"github.com/schware/aidev-KEDP001/b-go-end/internal/logx"
@@ -58,6 +59,7 @@ type Store interface {
 	CollectTime(ctx context.Context) (string, error)
 	StartRun(ctx context.Context, sourceCode, indicatorID, trigger string) (int64, error)
 	FinishRun(ctx context.Context, id int64, status, errorCode string, rowCount int) error
+	ClearRefetch(ctx context.Context, ind config.Indicator) error
 }
 
 // Processor는 Rust 처리 서버의 ProcessPage다(kedpv1.ProcessorServiceClient).
@@ -164,6 +166,12 @@ func (c *Collector) collect(ctx context.Context, t store.Target, today time.Time
 	r, stop := c.pages(ctx, runID, t, today)
 	if err := c.Store.FinishRun(ctx, runID, r.status, r.code, r.rows); err != nil {
 		return "", err
+	}
+	// 성공했을 때만 끈다. 실패하거나 자료가 없으면 다음 수집에서 다시 전체를 받는다.
+	if t.Refetch && r.status == store.StatusSuccess {
+		if err := c.Store.ClearRefetch(ctx, ind); err != nil {
+			return "", err
+		}
 	}
 	lv := slog.LevelInfo
 	if r.status == store.StatusError {
@@ -285,11 +293,11 @@ type widener interface {
 // Range는 수집 범위를 제공처 요청 형식으로 돌려준다.
 // 관측값이 있으면 마지막 관측값의 기간부터, 없으면 오늘에서 차트 기간을 뺀 날부터(KEDP001-D022 12) 오늘까지다.
 // 마지막 기간을 다시 받는 것은 값이 고쳐졌을 수 있어서다(KEDP001-D022 4).
-// source.FullRefetch 제공처(부동산원)는 관측값이 있어도 늘 차트 기간 전체다(KEDP001-D027 결론 4).
+// 다시 받기 표시(store.Target.Refetch)가 있는 지표와 source.FullRefetch 제공처(부동산원)는 관측값이 있어도 늘 차트 기간 전체다(KEDP001-D027 결론 4).
 // widener 제공처는 그 범위를 앞뒤로 넓힌다.
 func Range(src source.Source, t store.Target, today time.Time) (start, end string, err error) {
 	from := t.LastPeriod
-	if _, full := src.(source.FullRefetch); full || from == nil {
+	if _, full := src.(source.FullRefetch); full || t.Refetch || from == nil {
 		from = t.FirstStart
 	}
 	if from == nil {

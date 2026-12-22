@@ -1,7 +1,7 @@
 // 관리자 입력칸의 검사와 요청 본문 만들기. React와 상관없이 시험할 수 있게 따로 둔다.
 // 오류는 API 칸 이름(40.api 5.5)을 열쇠로 둔다. 서버의 400 fields와 같은 자리에 보인다.
 import type { Cycle } from '../api.ts'
-import type { AddRequest, AdminIndicator, EditRequest, SourceCode } from './api.ts'
+import type { AddRequest, AdminIndicator, EditRequest, SettingsRequest, SourceCode } from './api.ts'
 import { chartPeriodNumberError, formatChartPeriod, parseChartPeriod, type PeriodUnit } from './chartPeriod.ts'
 
 export type FieldErrors = Record<string, string>
@@ -71,14 +71,14 @@ export interface SettingsForm {
   related: string[]
 }
 
-export interface AddForm extends SettingsForm {
+/** 제공처 코드 칸. 분류는 쉼표로 나눈 글이다. */
+export type CodesForm = Record<CodeField, string>
+
+export type EditForm = SettingsForm & CodesForm
+
+export interface AddForm extends SettingsForm, CodesForm {
   id: string
   source: SourceCode
-  stat_code: string
-  item_code: string
-  org_id: string
-  classes: string
-  value_field: string
   visible: boolean
 }
 
@@ -120,6 +120,23 @@ export function settingsFromIndicator(ind: AdminIndicator): SettingsForm {
   }
 }
 
+/** 지표에서 편집 창의 모든 칸(화면 설정과 코드)을 만든다. */
+export function editFromIndicator(ind: AdminIndicator): EditForm {
+  return {
+    ...settingsFromIndicator(ind),
+    stat_code: ind.stat_code,
+    item_code: ind.item_code ?? '',
+    org_id: ind.org_id ?? '',
+    classes: ind.classes.join(', '),
+    value_field: ind.value_field ?? '',
+  }
+}
+
+/** 편집 창에서 바꿀 수 있는 코드 칸. value_field는 바꾸지 않는다. */
+export function editableCodes(source: SourceCode) {
+  return sourceFields(source).filter((x) => x.field !== 'value_field')
+}
+
 /** 분류 글 `00, 01` → ['00', '01']. 비어 있으면 []. */
 export function parseClasses(text: string): string[] {
   return text.trim() === '' ? [] : text.split(',').map((s) => s.trim())
@@ -140,9 +157,24 @@ function validateSettings(f: SettingsForm, selfId: string): FieldErrors {
   return e
 }
 
+/** 그 제공처에 보이는 코드 칸을 검사한다. */
+function validateCodes(f: CodesForm, source: SourceCode): FieldErrors {
+  const e: FieldErrors = {}
+  for (const { field } of sourceFields(source)) {
+    if (field === 'classes') {
+      const codes = parseClasses(f.classes)
+      if (codes.some((c) => c === '')) e.classes = '빈 분류 코드가 있습니다'
+      else if (source === 'reb' && codes.length !== 1) e.classes = '지역 코드를 하나만 넣어 주세요'
+    } else if (blank(f[field])) {
+      e[field] = '꼭 넣어 주세요'
+    }
+  }
+  return e
+}
+
 /** 지표 수정 칸 검사(40.api 5.6). 맞으면 빈 객체다. */
-export function validateEdit(f: SettingsForm, selfId: string): FieldErrors {
-  return validateSettings(f, selfId)
+export function validateEdit(f: EditForm, ind: AdminIndicator): FieldErrors {
+  return { ...validateSettings(f, ind.id), ...validateCodes(f, ind.source) }
 }
 
 /** 지표 추가 칸 검사(40.api 5.5). 그 제공처에 보이는 칸만 검사한다. 맞으면 빈 객체다. */
@@ -151,19 +183,10 @@ export function validateAdd(f: AddForm, existingIds: string[]): FieldErrors {
   const id = f.id.trim()
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) e.id = '영문 소문자와 숫자를 -로 이어 주세요(예: kosis-kospi)'
   else if (existingIds.includes(id)) e.id = '같은 id가 이미 있습니다'
-  for (const { field } of sourceFields(f.source)) {
-    if (field === 'classes') {
-      const codes = parseClasses(f.classes)
-      if (codes.some((c) => c === '')) e.classes = '빈 분류 코드가 있습니다'
-      else if (f.source === 'reb' && codes.length !== 1) e.classes = '지역 코드를 하나만 넣어 주세요'
-    } else if (blank(f[field])) {
-      e[field] = '꼭 넣어 주세요'
-    }
-  }
-  return e
+  return { ...e, ...validateCodes(f, f.source) }
 }
 
-function settingsBody(f: SettingsForm): EditRequest {
+function settingsBody(f: SettingsForm): SettingsRequest {
   return {
     name: f.name.trim(),
     category: f.category,
@@ -176,9 +199,23 @@ function settingsBody(f: SettingsForm): EditRequest {
   }
 }
 
+/** 지표 ind에서 달라진 코드 칸만 담는다. 없으면 빈 객체다. */
+export function changedCodes(f: CodesForm, ind: AdminIndicator): Pick<EditRequest, 'stat_code' | 'item_code' | 'classes' | 'org_id'> {
+  const out: ReturnType<typeof changedCodes> = {}
+  for (const { field } of editableCodes(ind.source)) {
+    if (field === 'classes') {
+      const codes = parseClasses(f.classes)
+      if (codes.join() !== ind.classes.join()) out.classes = codes
+    } else if (field !== 'value_field' && f[field].trim() !== (ind[field] ?? '')) {
+      out[field] = f[field].trim()
+    }
+  }
+  return out
+}
+
 /** 지표 수정 요청 본문(5.6). */
-export function editBody(f: SettingsForm): EditRequest {
-  return settingsBody(f)
+export function editBody(f: EditForm, ind: AdminIndicator): EditRequest {
+  return { ...settingsBody(f), ...changedCodes(f, ind) }
 }
 
 /** 지표 추가 요청 본문(5.5). 그 제공처에 없는 코드 칸은 비운다. */

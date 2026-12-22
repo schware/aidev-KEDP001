@@ -91,6 +91,8 @@ type Target struct {
 	LastPeriod *time.Time
 	// FirstStart는 오늘에서 차트 기간(indicator_display.chart_period)을 뺀 날이다. 화면 설정이 없으면 nil이다.
 	FirstStart *time.Time
+	// Refetch는 마지막 관측값이 있어도 차트 기간 전체를 다시 받으라는 표시다(indicator.refetch, Issue #113).
+	Refetch bool
 }
 
 // Targets는 DB indicator의 지표를 모두 읽는다(화면 순서, 그다음 id 순서).
@@ -100,7 +102,7 @@ func (s *Store) Targets(ctx context.Context, today time.Time) ([]Target, error) 
 		SELECT i.id, i.name, i.source_code, coalesce(i.org_id, ''), i.stat_code, coalesce(i.item_code, ''),
 		       i.classes, coalesce(i.value_field, ''), i.cycle,
 		       (SELECT max(o.period_start) FROM observation o WHERE o.indicator_id = i.id AND o.cycle = i.cycle),
-		       ($1::text::date - d.chart_period)::date
+		       ($1::text::date - d.chart_period)::date, i.refetch
 		FROM indicator i
 		LEFT JOIN indicator_display d ON d.indicator_id = i.id
 		ORDER BY d.sort_order NULLS LAST, i.id`,
@@ -112,13 +114,29 @@ func (s *Store) Targets(ctx context.Context, today time.Time) ([]Target, error) 
 		var t Target
 		ind := &t.Indicator
 		err := row.Scan(&ind.ID, &ind.Name, &ind.Source, &ind.OrgID, &ind.StatCode, &ind.ItemCode,
-			&ind.Classes, &ind.ValueField, &ind.Cycle, &t.LastPeriod, &t.FirstStart)
+			&ind.Classes, &ind.ValueField, &ind.Cycle, &t.LastPeriod, &t.FirstStart, &t.Refetch)
 		return t, err
 	})
 	if err != nil {
 		return nil, wrap("read indicator", err)
 	}
 	return list, nil
+}
+
+// ClearRefetch는 다시 받기 표시(indicator.refetch)를 끈다. ind의 코드로 차트 기간 전체를 받는 데 성공한 뒤에 부른다.
+// 수집하는 사이에 관리자가 코드를 또 바꿨으면 끄지 않는다. 다음 수집에서 새 코드로 다시 받는다.
+func (s *Store) ClearRefetch(ctx context.Context, ind config.Indicator) error {
+	classes := ind.Classes
+	if classes == nil {
+		classes = []string{}
+	}
+	if _, err := s.pool.Exec(ctx, `
+		UPDATE indicator SET refetch = false
+		WHERE id = $1 AND stat_code = $2 AND coalesce(item_code, '') = $3 AND coalesce(org_id, '') = $4 AND classes = $5`,
+		ind.ID, ind.StatCode, ind.ItemCode, ind.OrgID, classes); err != nil {
+		return wrap("clear indicator.refetch", err)
+	}
+	return nil
 }
 
 // CollectTime은 app_setting의 수집 시각(collect_time, 예: 06:00, Asia/Seoul)을 읽는다(KEDP001-D019).
