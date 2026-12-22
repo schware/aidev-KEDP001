@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { VisitFooter } from './VisitFooter.tsx'
 
-/** 사용자 화면(메인, 상세)의 틀. 관리자 화면(/admin/...)은 이 틀을 쓰지 않으므로 방문을 보내지 않고 footer도 없다. */
+/** 사용자 화면(메인, 항목, 상세)의 틀. 관리자 화면(/admin/...)은 이 틀을 쓰지 않으므로 방문을 보내지 않고 footer도 없다. */
 export function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">

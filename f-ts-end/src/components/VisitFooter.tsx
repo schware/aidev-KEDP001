@@ -22,7 +22,7 @@ export function VisitFooter() {
   return (
     <footer className="border-t border-slate-200 bg-white">
       <div className="mx-auto max-w-5xl space-y-1 px-4 py-5 text-center text-xs text-slate-500">
-        <p>자료: 한국은행 ECOS, 통계청 KOSIS, 공공데이터포털</p>
+        <p className="break-keep">자료: 한국은행 ECOS, 통계청 KOSIS, 공공데이터포털, 한국부동산원</p>
         {summary && (
           <p>
             오늘 <span className="tabular-nums">{formatValue(summary.today, 0)}</span>명 · 전체{' '}

@@ -66,7 +66,7 @@ export function sendEvent(e: UiEvent, deps: EventDeps = browserEventDeps()): voi
   }
 }
 
-/** 화면 열림(메인, 상세, 관리자 각 화면). */
+/** 화면 열림(메인, 항목, 상세, 관리자 각 화면). */
 export function pageView(pathname: string, deps?: EventDeps): void {
   sendEvent({ event: 'ui.page_view', page: cleanPath(pathname) }, deps)
 }

@@ -5,23 +5,25 @@
 
 | 주소 | 화면 |
 | --- | --- |
-| `/` | 메인 화면: 구분별로 묶은 지표 카드(50.web 2장) |
-| `/indicator/{id}` | 지표 상세(50.web 3장) |
+| `/` | 메인 화면: 큰 버튼 7개(50.web 2장) |
+| `/category/{이름}` | 항목 화면: 버튼 하나에 들어가는 지표 카드(50.web 2장) |
+| `/indicator/{id}` | 지표 상세, 주간·월간 전환(50.web 3장) |
 | `/admin/login` | 관리자 로그인 |
 | `/admin/dashboard` | Dashboard 관리: 노출·순서, 지표 편집, 지표 추가, 구분(50.web 5장) |
 | `/admin/api` | API 관리: 수집 시각, 제공처 상태(50.web 6장) |
 | `/admin/visits` | 접속 통계: 오늘·전체·시작값, 최근 30일 막대 차트, 시작값 바꾸기, 0부터 다시 시작(Issue #50) |
 
-- 메인 화면은 API가 준 순서대로 구분 제목 아래에 카드를 묶는다(`src/category.ts`). 다시 정렬하지 않고, 카드가 없는 구분은 보이지 않는다.
+- 버튼의 이름, 주소, DB의 구분, 대표 지표는 `src/menu.ts`에 있다(KEDP001-D028). 구분이 늘면 여기에도 넣는다.
+- 메인과 항목 화면 모두 `GET /api/indicators` 응답을 나눠 쓴다. 카드는 API가 준 순서 그대로이고 다시 정렬하지 않는다. 부채·대외경제·금융시장만 구분별 소제목으로 묶는다(`src/category.ts`).
 - 숫자는 지표의 소수 자릿수(`decimals`)로 보인다. `null`이면 받은 값 그대로(소수 4자리까지)다.
 
 ## 방문자 표시 (사용자 화면, 40.api 6장)
 
-- 메인과 상세 화면 아래쪽(footer)에 "오늘 N명 · 전체 N명"을 보인다. 숫자는 천 단위 쉼표다. 코드는 `src/visits.ts`, `src/components/VisitFooter.tsx`다.
+- 메인, 항목, 상세 화면 아래쪽(footer)에 "오늘 N명 · 전체 N명"을 보인다. 숫자는 천 단위 쉼표다. 코드는 `src/visits.ts`, `src/components/VisitFooter.tsx`다.
 - 페이지가 처음 열릴 때 `POST /api/visits`를 한 번 보내고, 그다음 `GET /api/visits/summary`를 읽는다(오늘 숫자에 자기가 들어간다).
 - `localStorage`의 `kedp-visit-date`에 Asia/Seoul 오늘 날짜(`YYYY-MM-DD`)가 있으면 POST를 보내지 않는다. POST가 성공한 뒤 날짜를 적는다. `localStorage`에는 이 날짜만 둔다.
 - `localStorage`를 쓸 수 없으면(사생활 보호 모드 등) 그냥 보낸다. 같은 사람은 Go가 거른다.
-- 화면 안에서 메인과 상세를 오가도 다시 보내지 않는다. 새로고침하면 summary를 다시 읽는다(POST는 날짜를 보고 정한다).
+- 화면 안에서 메인, 항목, 상세를 오가도 다시 보내지 않는다. 새로고침하면 summary를 다시 읽는다(POST는 날짜를 보고 정한다).
 - 방문자 API가 실패하면(POST, summary 어느 쪽이든) footer 숫자만 보이지 않는다. 화면의 다른 부분은 그대로다. POST가 실패하면 날짜를 적지 않아, 다음에 열 때 다시 보낸다.
 - 관리자 화면(`/admin/...`)은 이 footer를 쓰지 않으므로 POST를 보내지 않는다.
 
@@ -31,9 +33,9 @@
 
 | 동작 | 언제 | 보내는 곳 |
 | --- | --- | --- |
-| `ui.page_view` | 화면 주소가 바뀔 때(메인, 상세, 관리자 각 화면). 경로만, query string은 뺀다 | `App.tsx` |
-| `ui.card_open` | 메인에서 카드를 누름 | `pages/Home.tsx` |
-| `ui.related_open` | 상세에서 관련 지표를 누름 | `pages/IndicatorPage.tsx` |
+| `ui.page_view` | 화면 주소가 바뀔 때(메인, 항목, 상세, 관리자 각 화면). 경로만, query string은 뺀다 | `App.tsx` |
+| `ui.card_open` | 항목 화면에서 카드를 누름 | `components/IndicatorCard.tsx` |
+| `ui.related_open` | 상세에서 관련 지표나 [주간] [월간]을 누름 | `pages/IndicatorPage.tsx` |
 | `ui.admin_action` | 관리자 버튼(로그인, 로그아웃, 지표 추가·수정, 순서 저장, 수집 시각 저장, 방문자 시작값 저장·초기화)을 누름 | `admin/*.tsx` |
 | `ui.error` | API 호출 실패(응답 코드, 응답을 못 받으면 0). 로그인하지 않은 상태 확인(session 401)과 취소는 보내지 않는다 | `api.ts` `getJSON`, `admin/api.ts` `adminRequest` |
 
@@ -88,5 +90,6 @@ npm run preview    # 만든 결과를 띄워 본다(http://127.0.0.1:4173, /api 
 ```sh
 npm run lint
 npm test           # 기간·숫자(소수 자릿수)·시각 표시, 차트 기간 변환, 제공처별 입력칸 검사, 401/403 처리,
+                   # 메인 버튼과 구분, 주간·월간 짝 찾기,
                    # 방문 날짜 판단(Asia/Seoul 자정), localStorage를 못 쓸 때, 방문자 API 실패 때 숨김, 시작값 입력 검사
 ```

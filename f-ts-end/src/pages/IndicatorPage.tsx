@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { detailPath, type Detail } from '../api.ts'
+import { BackLink } from '../components/BackLink.tsx'
 import { ChangeLine } from '../components/ChangeLine.tsx'
 import { Chart } from '../components/Chart.tsx'
 import { Message, NotFound } from '../components/Layout.tsx'
 import { formatCycle, formatDateTime, formatPeriod, formatValue } from '../format.ts'
+import { categoryPath, cyclePair } from '../menu.ts'
 import { useApi } from '../useApi.ts'
 import { sendEvent } from '../events.ts'
 
@@ -26,10 +28,15 @@ export function IndicatorPage() {
 }
 
 function DetailView({ d }: { d: Detail }) {
+  // 뒤로가기는 늘 이 지표의 항목 화면으로 간다.
+  const back = categoryPath(d.category.code)
+  const pair = cyclePair(d.id, d.related)
+  // 주간·월간 짝은 제목 아래 버튼에 있으므로 관련 지표 목록에서는 뺀다.
+  const related = pair ? d.related.filter((r) => r.id !== pair.weekly && r.id !== pair.monthly) : d.related
   return (
     <article className="space-y-6">
       <title>{`${d.name} - KEDP`}</title>
-      <BackButton top />
+      <BackLink to={back} top />
       {d.notice && (
         <p
           role="alert"
@@ -42,6 +49,7 @@ function DetailView({ d }: { d: Detail }) {
       <header>
         <p className="text-sm text-slate-500">{d.category.name}</p>
         <h1 className="mt-1 text-2xl font-bold sm:text-3xl">{d.name}</h1>
+        {pair && <CycleSwitch id={d.id} pair={pair} />}
       </header>
 
       <Section title="현재값">
@@ -117,10 +125,10 @@ function DetailView({ d }: { d: Detail }) {
             </dl>
           </Section>
 
-          {d.related.length > 0 && (
+          {related.length > 0 && (
             <Section title="관련 지표">
               <ul className="space-y-1.5">
-                {d.related.map((r) => (
+                {related.map((r) => (
                   <li key={r.id}>
                     <Link
                       to={`/indicator/${encodeURIComponent(r.id)}`}
@@ -137,7 +145,7 @@ function DetailView({ d }: { d: Detail }) {
         </div>
       </div>
 
-      <BackButton />
+      <BackLink to={back} />
     </article>
   )
 }
@@ -161,24 +169,32 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /**
- * 이 사이트 안에서 들어왔으면 이전 화면으로, 주소로 바로 들어왔으면 메인 화면으로 간다.
- * top이면 화면 위쪽의 작은 글 단추다.
+ * 주간·월간 전환 버튼(KEDP001-D028 결론 4). 누르면 짝의 상세로 바뀐다.
+ * 방문 기록을 쌓지 않고 바꾼다(replace). 여러 번 바꿔도 브라우저 뒤로가기 한 번이면 들어오기 전 화면이다.
  */
-function BackButton({ top = false }: { top?: boolean }) {
-  const navigate = useNavigate()
-  const location = useLocation()
-  const fromApp = location.key !== 'default'
+function CycleSwitch({ id, pair }: { id: string; pair: { weekly: string; monthly: string } }) {
+  const items = [
+    { id: pair.weekly, label: '주간' },
+    { id: pair.monthly, label: '월간' },
+  ]
   return (
-    <button
-      type="button"
-      onClick={() => (fromApp ? navigate(-1) : navigate('/'))}
-      className={
-        top
-          ? 'inline-flex items-center text-sm text-slate-600 hover:text-blue-700 hover:underline'
-          : 'rounded-md border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-100'
-      }
-    >
-      {top ? '← 뒤로가기' : '뒤로가기'}
-    </button>
+    <nav aria-label="주기 바꾸기" className="mt-3 inline-flex gap-1 rounded-lg bg-slate-200 p-1">
+      {items.map((x) => (
+        <Link
+          key={x.id}
+          to={`/indicator/${encodeURIComponent(x.id)}`}
+          replace
+          aria-current={x.id === id ? 'page' : undefined}
+          onClick={() => {
+            if (x.id !== id) sendEvent({ event: 'ui.related_open', indicator: x.id, from: id })
+          }}
+          className={`rounded-md px-5 py-1.5 text-sm font-medium ${
+            x.id === id ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600 hover:text-blue-700'
+          }`}
+        >
+          {x.label}
+        </Link>
+      ))}
+    </nav>
   )
 }

@@ -1,4 +1,4 @@
-// 메인 화면의 구분별 묶기(50.web 2장). React와 상관없이 시험할 수 있게 따로 둔다.
+// 항목 화면의 구분별 묶기(50.web 2장). React와 상관없이 시험할 수 있게 따로 둔다.
 import type { Card, Category } from './api.ts'
 
 export interface CategoryGroup {

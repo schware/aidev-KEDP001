@@ -2,9 +2,10 @@ import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
 import { Layout, Message, NotFound } from './components/Layout.tsx'
 import { pageView } from './events.ts'
+import { CategoryPage } from './pages/CategoryPage.tsx'
 import { Home } from './pages/Home.tsx'
 
-// 상세 화면은 차트(ECharts)가 커서 따로 읽는다. 메인 화면은 차트 없이 먼저 뜬다.
+// 상세 화면은 차트(ECharts)가 커서 따로 읽는다. 메인과 항목 화면은 차트 없이 먼저 뜬다.
 const IndicatorPage = lazy(() => import('./pages/IndicatorPage.tsx').then((m) => ({ default: m.IndicatorPage })))
 // 관리자 화면은 사용자 화면과 따로 읽는다.
 const AdminLayout = lazy(() => import('./admin/AdminLayout.tsx').then((m) => ({ default: m.AdminLayout })))
@@ -41,6 +42,7 @@ export function App() {
           }
         >
           <Route path="/" element={<Home />} />
+          <Route path="/category/:name" element={<CategoryPage />} />
           <Route path="/indicator/:id" element={<IndicatorPage />} />
           <Route path="*" element={<NotFound />} />
         </Route>
