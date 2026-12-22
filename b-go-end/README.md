@@ -14,7 +14,7 @@ Go 수집 모듈. 자세한 구조와 결정은 `docs/dev-complete/b-go-end.md`�
 
 | 변수 | 뜻 | 쓰는 명령 |
 | --- | --- | --- |
-| `ECOS_API_KEY`, `KOSIS_API_KEY`, `DATA_GO_KR_API_KEY` | 제공처 키 | `server`, `sample` |
+| `ECOS_API_KEY`, `KOSIS_API_KEY`, `DATA_GO_KR_API_KEY`, `REB_API_KEY` | 제공처 키 | `server`, `sample` |
 | `KEDP_DB_HOST`, `KEDP_DB_PORT`, `KEDP_DB_NAME` | DB 접속 정보(`b-sql-db/README.md`) | `server`, `seed` |
 | `kedp_go` | `kedp_go` 계정 비밀번호(KEDP001-D022 14) | `server`, `seed` |
 | `KEDP_PROCESSOR_ADDR` | Rust 처리 서버 주소(IP:포트). 비우면 `127.0.0.1:50051` | `server` |

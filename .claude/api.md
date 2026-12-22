@@ -1,6 +1,6 @@
 # API 키 규칙
 
-- 키는 `.env`에서만 읽는다: `ECOS_API_KEY`, `KOSIS_API_KEY`, `DATA_GO_KR_API_KEY`
+- 키는 `.env`에서만 읽는다: `ECOS_API_KEY`, `KOSIS_API_KEY`, `DATA_GO_KR_API_KEY`, `REB_API_KEY`
 - 키 값을 화면, 로그, 결과 보고, commit 메시지, 문서, 샘플 파일에 쓰지 않는다.
 - `.env` 내용을 출력하지 않는다. (`cat .env` 금지)
 - 요청 주소를 기록하거나 출력할 때는 키 자리를 `***`로 가린다.

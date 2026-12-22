@@ -112,7 +112,7 @@ chmod 700 /srv/projects/kedp-backup
 
 | 이름 | 값 |
 | --- | --- |
-| `ECOS_API_KEY`, `KOSIS_API_KEY`, `DATA_GO_KR_API_KEY` | dell-debian과 같다 |
+| `ECOS_API_KEY`, `KOSIS_API_KEY`, `DATA_GO_KR_API_KEY`, `REB_API_KEY` | dell-debian과 같다 |
 | `kedp_go`, `kedp_rust` | dell-debian과 같다(DB 계정을 비밀번호째 옮기므로) |
 | `KEDP_PG_SUPERUSER`, `KEDP_PG_SUPERUSER_PASSWORD` | 새로 정한다. postgres container의 관리 계정. volume을 처음 만들 때만 쓰이고, 그 뒤에 바꿔도 DB에 반영되지 않는다 |
 | `KEDP_ADMIN_ALLOW_IPS` | 관리자 화면을 쓸 PC의 IP 또는 CIDR. dell-debian 값과 다를 수 있다. `KEDP_NET_SUBNET`은 넣지 않는다(아래) |
