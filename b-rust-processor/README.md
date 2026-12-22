@@ -123,7 +123,7 @@ CARGO_BUILD_JOBS=2 cargo test
   - 한국부동산원: `ITM_ID`, `CLS_ID`. `STATBL_ID`, `DTACYCLE_CD`는 행에 있을 때만 확인한다
 - 빈 값은 `null`과 빈 문자열(공백만 있는 것 포함)이다. 결측 표기를 샘플로 확인하지 못했으므로(설계서 5.5) `"-"` 같은 다른 표기는 숫자가 아니어서 `INVALID_RESPONSE`가 된다.
 - 한국부동산원은 값(`DTA_VAL`)이 JSON 숫자로 온다. 응답에 적힌 글자 그대로 읽는다(`serde_json`의 `arbitrary_precision`).
-- 주간 `W`는 한국부동산원만 쓴다. `202649`(ISO 연도와 주 번호)를 그 주 월요일로 바꾼다.
+- 주간 `W`는 한국부동산원만 쓴다. 기간 시작일은 응답의 날짜(`WRTTIME_DESC`)이고, 월요일이 아니면 `INVALID_RESPONSE`다. 주 번호(`WRTTIME_IDTFR_ID`)는 ISO 주와 다르므로 계산에 쓰지 않고 `period_raw`에만 저장한다(Issue #110).
 - 값은 10진수(`3.5`, `61`, `.25`, `-.39`)만 받는다. 지수, 쉼표, `NaN`은 받지 않는다. `value_raw`에는 응답 문자열을 그대로 넣는다.
 - 한 응답에 같은 기간이 두 번 나오면 `INVALID_RESPONSE`다.
 - `observation.collected_at`에는 Go가 응답을 받은 시각(`received_at`)을 넣는다. 값이 같은 행도 `collected_at`, `run_id`, `value_raw`를 새 값으로 덮어쓴다(이력은 남지 않는다).

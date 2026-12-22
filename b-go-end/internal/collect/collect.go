@@ -277,10 +277,16 @@ func GRPCError(err error) error {
 	return fmt.Errorf("gRPC %s: %s", st.Code(), st.Message())
 }
 
+// widener는 요청하는 기간 번호가 달력과 어긋날 수 있어 범위를 넓혀야 하는 제공처다(부동산원 주간, Issue #110).
+type widener interface {
+	Widen(cycle string, from, to time.Time) (time.Time, time.Time)
+}
+
 // Range는 수집 범위를 제공처 요청 형식으로 돌려준다.
 // 관측값이 있으면 마지막 관측값의 기간부터, 없으면 오늘에서 차트 기간을 뺀 날부터(KEDP001-D022 12) 오늘까지다.
 // 마지막 기간을 다시 받는 것은 값이 고쳐졌을 수 있어서다(KEDP001-D022 4).
 // source.FullRefetch 제공처(부동산원)는 관측값이 있어도 늘 차트 기간 전체다(KEDP001-D027 결론 4).
+// widener 제공처는 그 범위를 앞뒤로 넓힌다.
 func Range(src source.Source, t store.Target, today time.Time) (start, end string, err error) {
 	from := t.LastPeriod
 	if _, full := src.(source.FullRefetch); full || from == nil {
@@ -290,10 +296,14 @@ func Range(src source.Source, t store.Target, today time.Time) (start, end strin
 		return "", "", errors.New("indicator_display has no chart_period")
 	}
 	cycle := t.Indicator.Cycle
-	if start, err = src.Period(cycle, *from); err != nil {
+	first, last := *from, today
+	if w, ok := src.(widener); ok {
+		first, last = w.Widen(cycle, first, last)
+	}
+	if start, err = src.Period(cycle, first); err != nil {
 		return "", "", err
 	}
-	if end, err = src.Period(cycle, today); err != nil {
+	if end, err = src.Period(cycle, last); err != nil {
 		return "", "", err
 	}
 	return start, end, nil
