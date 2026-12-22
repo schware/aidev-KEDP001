@@ -3,13 +3,13 @@
 //! - 정상: `{"SttsApiTblData":[{"head":[{"list_total_count":N},{"RESULT":{"CODE":"INFO-000",…}}]},{"row":[{…}]}]}`
 //! - 오류·데이터 없음: `{"RESULT":{"CODE":"ERROR-290","MESSAGE":"…"}}`. `INFO-200`은 데이터 없음이다.
 //!
-//! 행: `WRTTIME_IDTFR_ID`(기간), `CLS_ID`(지역), `ITM_ID`(항목), `DTA_VAL`(숫자, null 있음), `UI_NM`(단위)
+//! 행: `WRTTIME_IDTFR_ID`(기간 원문), `WRTTIME_DESC`(주간이면 시작일 `2026-11-30`), `CLS_ID`(지역), `ITM_ID`(항목), `DTA_VAL`(숫자, null 있음), `UI_NM`(단위)
 //! 오류 응답의 모양은 아직 실제 샘플로 확인하지 못했다. RESULT가 맨 위에 와도 head 안에 와도 읽는다.
 
 use serde_json::Value;
 
 use super::{Answer, Indicator, Row, read_rows, text};
-use crate::period::Cycle;
+use crate::period::{Cycle, week_start};
 
 const OK_CODE: &str = "INFO-000";
 const NO_DATA_CODE: &str = "INFO-200";
@@ -35,7 +35,22 @@ pub(super) fn read(ind: &Indicator, json: &Value) -> Result<Answer, String> {
         .find_map(|part| part.get("row"))
         .and_then(Value::as_array)
         .ok_or("SttsApiTblData has no row")?;
-    read_rows(rows, |row| read_row(ind, row))
+    if ind.cycle != Cycle::W {
+        return read_rows(rows, |row| read_row(ind, row));
+    }
+    // 주간 번호는 ISO 주가 아니므로 응답의 날짜를 기간 시작일로 쓴다(Issue #110).
+    // 발표가 없어 빠진 주는 행이 없을 뿐이고 오류가 아니다.
+    rows.iter()
+        .enumerate()
+        .map(|(i, row)| {
+            let start = text(row, "WRTTIME_DESC")
+                .and_then(|desc| week_start(&desc.ok_or("WRTTIME_DESC is null")?));
+            start
+                .and_then(|start| Ok((start, read_row(ind, row)?)))
+                .map_err(|m| format!("row {}: {m}", i + 1))
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(Answer::DatedRows)
 }
 
 /// RESULT를 읽는다. 정상 코드(INFO-000)면 None이다.

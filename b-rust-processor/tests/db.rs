@@ -441,12 +441,12 @@ async fn source_unit() {
 }
 
 /// 부동산원 응답. 실제 샘플을 받기 전이라 Issue #104에 적힌 칸으로 만든 가짜 응답이다.
-fn reb_body(stat: &str, cls: &str, itm: &str, rows: &[(&str, &str)]) -> Vec<u8> {
+fn reb_body(stat: &str, cls: &str, itm: &str, rows: &[(&str, &str, &str)]) -> Vec<u8> {
     let rows: Vec<String> = rows
         .iter()
-        .map(|(period, value)| {
+        .map(|(period, desc, value)| {
             format!(
-                r#"{{"STATBL_ID":"{stat}","CLS_ID":{cls},"ITM_ID":{itm},"WRTTIME_IDTFR_ID":"{period}","DTA_VAL":{value},"UI_NM":"지수"}}"#
+                r#"{{"STATBL_ID":"{stat}","CLS_ID":{cls},"ITM_ID":{itm},"WRTTIME_IDTFR_ID":"{period}","WRTTIME_DESC":"{desc}","DTA_VAL":{value},"UI_NM":"지수"}}"#
             )
         })
         .collect();
@@ -464,25 +464,25 @@ fn reb_body(stat: &str, cls: &str, itm: &str, rows: &[(&str, &str)]) -> Vec<u8> 
 async fn reb_rebased_index() {
     let (p, pool) = setup().await;
     let id = "reb-sale-seodaemun-w";
-    let week = |rows: &[(&str, &str)]| reb_body("T244183132827305", "50057", "10001", rows);
+    let week = |rows: &[(&str, &str, &str)]| reb_body("T244183132827305", "50057", "10001", rows);
 
     // run 21: 연말·연초를 지나는 네 주. 값이 null인 주는 건너뛴다.
     let old = [
-        ("202452", "104.10"),
-        ("202501", "104.25"),
-        ("202502", "null"),
-        ("202503", "104.40"),
+        ("202452", "2024-12-23", "104.10"),
+        ("202501", "2024-12-30", "104.25"),
+        ("202502", "2025-01-06", "null"),
+        ("202503", "2025-01-13", "104.40"),
     ];
     let r = process(&p, request(21, id, 200, week(&old))).await;
     assert_eq!(counts(&r), (ProcessStatus::Success, 3, 0, 0, 1));
 
     // run 22: 새 기준으로 전체를 다시 받았다. 과거 값이 모두 바뀌고 옛 기준 값은 남지 않는다.
     let new = [
-        ("202452", "99.71"),
-        ("202501", "99.86"),
-        ("202502", "null"),
-        ("202503", "100.00"),
-        ("202504", "100.12"),
+        ("202452", "2024-12-23", "99.71"),
+        ("202501", "2024-12-30", "99.86"),
+        ("202502", "2025-01-06", "null"),
+        ("202503", "2025-01-13", "100.00"),
+        ("202504", "2025-01-20", "100.12"),
     ];
     let r = process(&p, request(22, id, 200, week(&new))).await;
     assert_eq!(counts(&r), (ProcessStatus::Success, 1, 3, 0, 1));
@@ -508,7 +508,12 @@ async fn reb_rebased_index() {
     assert_eq!(rows, want);
 
     // 월간. 응답 단위 "지수"는 저장하지 않는다.
-    let body = reb_body("A_2024_00019", "500001", "100001", &[("202611", "100.5")]);
+    let body = reb_body(
+        "A_2024_00019",
+        "500001",
+        "100001",
+        &[("202611", "2026년 11월", "100.5")],
+    );
     let r = process(&p, request(23, "reb-jeonse-kr-m", 200, body)).await;
     assert_eq!(counts(&r), (ProcessStatus::Success, 1, 0, 0, 0));
     let units: i64 = client

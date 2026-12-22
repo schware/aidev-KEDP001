@@ -76,8 +76,16 @@ pub struct Observation {
 /// 제공처 모듈이 응답을 읽은 결과. Rows의 행은 아직 기간과 값을 바꾸지 않은 원문이다.
 enum Answer {
     Rows(Vec<Row>),
-    NoData { code: String, message: String },
-    Error { code: String, message: String },
+    /// 기간 시작일을 응답의 날짜로 이미 정한 행(부동산원 주간, Issue #110)
+    DatedRows(Vec<(NaiveDate, Row)>),
+    NoData {
+        code: String,
+        message: String,
+    },
+    Error {
+        code: String,
+        message: String,
+    },
 }
 
 /// 응답의 한 행. 제공처마다 다른 칸 이름(TIME, PRD_DE, basDt …)을 여기서 맞춘다.
@@ -114,7 +122,11 @@ pub fn read(ind: &Indicator, http_status: i32, body: &[u8]) -> Reading {
                 message: format!("HTTP status {http_status}"),
             };
         }
-        Ok(Answer::Rows(rows)) => rows,
+        Ok(Answer::Rows(rows)) => rows.into_iter().map(|row| (None, row)).collect(),
+        Ok(Answer::DatedRows(rows)) => rows
+            .into_iter()
+            .map(|(start, row)| (Some(start), row))
+            .collect(),
         Err(message) => return invalid(message),
     };
 
@@ -129,17 +141,20 @@ fn invalid(message: String) -> Reading {
     }
 }
 
-/// 응답 행을 observation 행으로 바꾼다. 한 행이라도 바꿀 수 없으면 Err다.
-fn convert(ind: &Indicator, rows: Vec<Row>) -> Result<Reading, String> {
+/// 응답 행을 observation 행으로 바꾼다. 기간 시작일이 None이면 기간 원문에서 계산한다. 한 행이라도 바꿀 수 없으면 Err다.
+fn convert(ind: &Indicator, rows: Vec<(Option<NaiveDate>, Row)>) -> Result<Reading, String> {
     let mut out = Vec::with_capacity(rows.len());
     let mut skipped_empty = 0;
     let mut seen = HashSet::new();
     // 가장 최근 기간 행의 (기간 시작일, 단위). 값이 빈 행도 기간과 단위는 본다.
     let mut latest: Option<(NaiveDate, Option<String>)> = None;
-    for (i, row) in rows.into_iter().enumerate() {
+    for (i, (start, row)) in rows.into_iter().enumerate() {
         let at = |message: String| format!("row {}: {message}", i + 1);
 
-        let period_start = period::period_start(ind.source, ind.cycle, &row.period).map_err(at)?;
+        let period_start = match start {
+            Some(date) => date,
+            None => period::period_start(ind.source, ind.cycle, &row.period).map_err(at)?,
+        };
         // 한 응답에 같은 기간이 두 번 오면 어느 값을 쓸지 알 수 없다.
         if !seen.insert(period_start) {
             return Err(at(format!("period {:?} appears twice", row.period)));
@@ -711,7 +726,7 @@ mod tests {
         );
     }
 
-    // 한국부동산원(KEDP001-D027). 실제 응답 샘플을 받기 전이라 Issue #104에 적힌 칸으로 만든 가짜 응답이다.
+    // 한국부동산원(KEDP001-D027). 실제 응답 샘플을 받기 전이라 Issue #104, #110에 적힌 칸으로 만든 가짜 응답이다.
     // 값은 지어낸 것이다. 대표 샘플(samples/reb/)을 받으면 샘플로 바꾼다.
 
     fn reb(cycle: Cycle) -> Indicator {
@@ -722,13 +737,13 @@ mod tests {
         indicator(Source::Reb, stat, Some(item), &[cls], cycle)
     }
 
-    /// (기간, 값)으로 부동산원 응답을 만든다. 값은 JSON 글 그대로다.
-    fn reb_body(ind: &Indicator, rows: &[(&str, &str)]) -> Vec<u8> {
+    /// (기간, WRTTIME_DESC, 값)으로 부동산원 응답을 만든다. 값은 JSON 글 그대로다.
+    fn reb_body(ind: &Indicator, rows: &[(&str, &str, &str)]) -> Vec<u8> {
         let rows: Vec<String> = rows
             .iter()
-            .map(|(period, value)| {
+            .map(|(period, desc, value)| {
                 format!(
-                    r#"{{"STATBL_ID":"{}","CLS_ID":{},"ITM_ID":{},"WRTTIME_IDTFR_ID":"{period}","DTA_VAL":{value},"UI_NM":"지수"}}"#,
+                    r#"{{"STATBL_ID":"{}","CLS_ID":{},"ITM_ID":{},"WRTTIME_IDTFR_ID":"{period}","WRTTIME_DESC":"{desc}","DTA_VAL":{value},"UI_NM":"지수"}}"#,
                     ind.stat_code,
                     ind.classes[0],
                     ind.item_code.as_deref().unwrap(),
@@ -750,9 +765,9 @@ mod tests {
         let body = reb_body(
             &ind,
             &[
-                ("202452", "99.10"),
-                ("202501", "null"),
-                ("202502", "100.123456789012345678"),
+                ("202452", "2024-12-23", "99.10"),
+                ("202501", "2024-12-30", "null"),
+                ("202502", "2025-01-06", "100.123456789012345678"),
             ],
         );
         let reading = read(&ind, 200, &body);
@@ -767,7 +782,13 @@ mod tests {
         );
 
         let ind = reb(Cycle::M);
-        let body = reb_body(&ind, &[("202610", "100"), ("202611", "100.5")]);
+        let body = reb_body(
+            &ind,
+            &[
+                ("202610", "2026년 10월", "100"),
+                ("202611", "2026년 11월", "100.5"),
+            ],
+        );
         let (rows, _) = success(read(&ind, 200, &body));
         check_rows(
             &rows,
@@ -780,6 +801,47 @@ mod tests {
             .unwrap()
             .replace(r#""CLS_ID":530025"#, r#""CLS_ID":"530025""#);
         assert_eq!(success(read(&ind, 200, text.as_bytes())).0.len(), 2);
+    }
+
+    // 부동산원 주 번호는 ISO 주가 아니다. 시작일은 응답의 날짜이고, 기간 원문은 번호 그대로다(Issue #110).
+    #[test]
+    fn reb_week_starts_on_response_date() {
+        let ind = reb(Cycle::W);
+        let weeks = [
+            ("202201", "2021-12-27", ymd(2021, 12, 27)),
+            ("202253", "2022-12-26", ymd(2022, 12, 26)), // ISO 2022년에는 53주가 없다
+            ("202301", "2023-01-02", ymd(2023, 1, 2)),
+            ("202504", "2025-01-20", ymd(2025, 1, 20)),
+            ("202506", "2025-02-03", ymd(2025, 2, 3)), // 2025-01-27은 발표가 없다
+            ("202649", "2026-11-30", ymd(2026, 11, 30)),
+        ];
+        let body = reb_body(&ind, &weeks.map(|(raw, desc, _)| (raw, desc, "100.1")));
+        let (rows, _) = success(read(&ind, 200, &body));
+        let got: Vec<_> = rows
+            .iter()
+            .map(|r| (r.period_raw.as_str(), r.period_start))
+            .collect();
+        assert_eq!(got, weeks.map(|(raw, _, start)| (raw, start)));
+
+        // 월요일이 아니거나 형식이 다르거나, 같은 날짜가 두 번 오면 오류다.
+        for rows in [
+            vec![("202649", "2026-12-01", "100.1")],
+            vec![("202649", "2026.11.30", "100.1")],
+            vec![
+                ("202648", "2026-11-30", "100.1"),
+                ("202649", "2026-11-30", "100.2"),
+            ],
+        ] {
+            let got = read(&ind, 200, &reb_body(&ind, &rows));
+            assert_eq!(error_code(got), INVALID_RESPONSE, "{rows:?}");
+        }
+        // 날짜 칸이 없어도 오류다.
+        let body = String::from_utf8(reb_body(&ind, &[("202649", "2026-11-30", "100.1")])).unwrap();
+        let body = body.replace("WRTTIME_DESC", "OTHER");
+        assert_eq!(
+            error_code(read(&ind, 200, body.as_bytes())),
+            INVALID_RESPONSE
+        );
     }
 
     #[test]
@@ -799,7 +861,7 @@ mod tests {
     #[test]
     fn reb_rejects_other_series() {
         let ind = reb(Cycle::W);
-        let body = String::from_utf8(reb_body(&ind, &[("202649", "100.1")])).unwrap();
+        let body = String::from_utf8(reb_body(&ind, &[("202649", "2026-11-30", "100.1")])).unwrap();
         for (from, to) in [
             (r#""CLS_ID":50057"#, r#""CLS_ID":50068"#),
             (r#""ITM_ID":10001"#, r#""ITM_ID":10002"#),

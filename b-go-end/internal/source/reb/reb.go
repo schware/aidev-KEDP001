@@ -79,6 +79,7 @@ func cycleCode(cycle string) string {
 
 // Period는 t가 들어 있는 기간을 요청 형식으로 돌려준다.
 // W 202649(ISO 연도와 주 번호), M 202611. 다른 주기는 쓰지 않는다.
+// 부동산원의 주 번호는 ISO와 한 주 어긋날 수 있다. 그래서 W는 Widen으로 넓힌 범위로만 쓴다.
 func (s *Source) Period(cycle string, t time.Time) (string, error) {
 	switch cycle {
 	case "W":
@@ -88,6 +89,17 @@ func (s *Source) Period(cycle string, t time.Time) (string, error) {
 		return t.Format("200601"), nil
 	}
 	return "", source.UnsupportedCycle(s.Name(), cycle)
+}
+
+// Widen은 W의 수집 범위를 앞뒤로 2주씩 넓힌다(Issue #110).
+//
+// 부동산원 번호는 해마다 ISO와 같거나 한 주 빠르다(2021, 2022년: 202201 = 2021-12-27).
+// 오늘의 ISO 번호까지만 받으면 어긋난 해에는 가장 최근 주가 빠진다. 없는 번호까지 요청해도 있는 행만 온다.
+func (s *Source) Widen(cycle string, from, to time.Time) (time.Time, time.Time) {
+	if cycle != "W" {
+		return from, to
+	}
+	return from.AddDate(0, 0, -14), to.AddDate(0, 0, 14)
 }
 
 type result struct {

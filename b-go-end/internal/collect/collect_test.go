@@ -323,10 +323,12 @@ func TestRange(t *testing.T) {
 			Indicator: ecosTarget("a").Indicator, LastPeriod: date(2026, 9, 1), FirstStart: date(2016, 10, 30)}, "202609", "202610"},
 		{"kosis year", kosisSrc, store.Target{
 			Indicator: config.Indicator{Source: "kosis", Cycle: "A"}, FirstStart: date(2006, 10, 30)}, "2006", "2026"},
-		{"reb: first", rebSrc, store.Target{Indicator: rebWeek, FirstStart: date(2021, 10, 30)}, "202143", "202644"},
+		{"reb: first", rebSrc, store.Target{Indicator: rebWeek, FirstStart: date(2021, 10, 30)}, "202141", "202646"}, // 앞뒤 2주씩 넓다(#110)
 		// 부동산원은 관측값이 있어도 차트 기간 전체를 다시 받는다(KEDP001-D027).
 		{"reb: always chart period", rebSrc, store.Target{
-			Indicator: rebWeek, LastPeriod: date(2026, 10, 19), FirstStart: date(2021, 10, 30)}, "202143", "202644"},
+			Indicator: rebWeek, LastPeriod: date(2026, 10, 19), FirstStart: date(2021, 10, 30)}, "202141", "202646"},
+		{"reb: month is not widened", rebSrc, store.Target{
+			Indicator: config.Indicator{Source: "reb", Cycle: "M"}, FirstStart: date(2006, 10, 30)}, "200610", "202610"},
 	}
 	for _, tt := range tests {
 		start, end, err := Range(tt.src, tt.target, today)
@@ -342,5 +344,37 @@ func TestRangeRebWithoutChartPeriod(t *testing.T) {
 		Indicator: config.Indicator{Source: "reb", Cycle: "W"}, LastPeriod: date(2026, 10, 19)}, today)
 	if err == nil {
 		t.Error("want error")
+	}
+}
+
+// 부동산원 주 번호가 ISO와 같아도, 한 주 빠르거나 늦어도 그 주가 요청 범위에 들어간다(Issue #110).
+func TestRangeRebYearEnd(t *testing.T) {
+	src := reb.New("", nil)
+	for _, tt := range []struct {
+		today time.Time
+		weeks []string // 그 주에 붙을 수 있는 번호
+	}{
+		{time.Date(2026, 12, 28, 4, 0, 0, 0, Seoul), []string{"202652", "202653", "202701"}},
+		{time.Date(2027, 1, 4, 4, 0, 0, 0, Seoul), []string{"202653", "202701", "202702"}},
+		// 실제로 어긋났던 주: 2021-12-27 = 202201, 2022-12-26 = 202253
+		{time.Date(2021, 12, 27, 4, 0, 0, 0, Seoul), []string{"202201"}},
+		{time.Date(2022, 12, 26, 4, 0, 0, 0, Seoul), []string{"202253"}},
+	} {
+		target := store.Target{Indicator: config.Indicator{Source: "reb", Cycle: "W"}, FirstStart: date(2021, 1, 4)}
+		start, end, err := Range(src, target, tt.today)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range tt.weeks {
+			if w < start || w > end {
+				t.Errorf("%s: %s is not in %s-%s", tt.today.Format(time.DateOnly), w, start, end)
+			}
+		}
+		// 가장 오래된 주(2021-01-04)도 번호가 한 주 어긋나도 들어간다.
+		for _, w := range []string{"202053", "202101", "202102"} {
+			if w < start {
+				t.Errorf("first week %s is before %s", w, start)
+			}
+		}
 	}
 }

@@ -895,7 +895,11 @@ D024에서 뺐던 40번(주택매매가격지수), 41번(주택전세가격지�
 
 - API: R-ONE `SttsApiTblData.do` (`https://www.reb.or.kr/r-one/openapi/SttsApiTblData.do`)
 - 인자: `Key`, `Type=json`, `pIndex`, `pSize`(최대 1000), `STATBL_ID`, `DTACYCLE_CD`(주간 `WK`, 월간 `MM`), `CLS_ID`(지역), `ITM_ID`(항목), `START_WRTTIME`, `END_WRTTIME`
-- 기간 key: `WRTTIME_IDTFR_ID`. 주간 `202649`는 2026-11-30(월요일)에 시작하는 ISO 주, 월간 `202611`
+- 기간 key: `WRTTIME_IDTFR_ID`. 주간 `202649`, 월간 `202611`
+- 주간 시작일 key: `WRTTIME_DESC`(`2026-11-30`, 월요일). 주간의 기간 시작일은 이 날짜를 쓴다(Issue #110)
+  - 주 번호는 ISO 주가 아니다. 2021, 2022년은 ISO보다 한 주 빠르다(`202201` = 2021-12-27, `202253` = 2022-12-26). 2023~2026년은 ISO와 같고, 2027년은 다시 어긋날 수 있다
+  - 발표가 없어 빠진 주가 있다(2025-01-27, 2025-10-06). 오류가 아니다
+  - 요청 범위(`START_WRTTIME`, `END_WRTTIME`)는 ISO 번호로 만들되 앞뒤로 2주씩 넓힌다
 - 값 key: `DTA_VAL`(숫자, `null` 있음). 단위 key: `UI_NM`(`지수`). 단위는 저장하지 않는다(지표 이름에 이미 있다)
 - 전체 행 수: `head`의 `list_total_count`
 - 결과 코드: 정상 `INFO-000`, 데이터 없음 `INFO-200`, 키 오류 `ERROR-290`
@@ -937,7 +941,6 @@ D024에서 뺐던 40번(주택매매가격지수), 41번(주택전세가격지�
 아직 샘플로 확인하지 못한 것(`samples/reb/README.md`의 명령으로 확인한다):
 
 - 오류·데이터 없음 응답의 모양. 지금 코드는 `RESULT`가 맨 위에 있어도 `head` 안에 있어도 읽는다.
-- 연말·연초 주간의 `WRTTIME_IDTFR_ID`가 ISO 주 번호와 같은지(예: 2020년 53주, 2025년 1주)
 
 ## 그 밖의 후보 (D024 이전 목록)
 

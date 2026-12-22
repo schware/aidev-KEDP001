@@ -8,9 +8,10 @@
 //! | Q    | `2025Q1`   | `202401` (끝 두 자리가 분기) | 없음           | 분기 첫날   |
 //! | A    | `2023`     | `2015`                      | 없음           | 1월 1일     |
 //!
-//! 한국부동산원(KEDP001-D027): W `202649`(ISO 주, 끝 두 자리가 주 번호) → 그 주 월요일, M `202611` → 그 달 1일
+//! 한국부동산원(KEDP001-D027): M `202611` → 그 달 1일.
+//! W는 주 번호(`202649`)로 계산하지 않고 응답의 날짜(WRTTIME_DESC)를 쓴다(week_start, Issue #110).
 
-use chrono::{NaiveDate, Weekday};
+use chrono::{Datelike, NaiveDate, Weekday};
 
 /// 제공처. indicator.source_code 값과 같다.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,12 +91,6 @@ pub fn period_start(source: Source, cycle: Cycle, raw: &str) -> Result<NaiveDate
             );
             date(raw, y, m, d, "YYYYMMDD")
         }
-        // 부동산원 주간: 202649 (ISO 연도와 주 번호). 월과 모양이 같아 주기로 구분한다.
-        // ISO 연도라 연말·연초는 달력 연도와 다를 수 있다(202501 → 2024-12-30).
-        (Source::Reb, Cycle::W) => digits(raw, 6, 0..4)
-            .zip(digits(raw, 6, 4..6))
-            .and_then(|(y, w)| NaiveDate::from_isoywd_opt(y as i32, w, Weekday::Mon))
-            .ok_or_else(|| format!("period {raw:?} is not YYYYWW (ISO week)")),
         (Source::Ecos | Source::Kosis | Source::Reb, Cycle::M) => date(
             raw,
             digits(raw, 6, 0..4),
@@ -138,6 +133,22 @@ pub fn period_start(source: Source, cycle: Cycle, raw: &str) -> Result<NaiveDate
             cycle.code()
         )),
     }
+}
+
+/// 부동산원 주간의 기간 시작일. 응답의 날짜 글(YYYY-MM-DD)을 그대로 쓰고, 월요일이 아니면 오류다.
+///
+/// 주 번호로는 계산하지 않는다. 부동산원 번호는 ISO 주와 다르다(Issue #110).
+/// 2021, 2022년은 ISO보다 한 주 빠르고(202201 = 2021-12-27), ISO에 없는 202253(2022-12-26)도 온다.
+pub fn week_start(date: &str) -> Result<NaiveDate, String> {
+    // chrono는 2026-1-5처럼 자릿수가 모자란 글도 받으므로 길이를 먼저 본다.
+    let day = (date.len() == 10)
+        .then(|| NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())
+        .flatten()
+        .ok_or_else(|| format!("week {date:?} is not YYYY-MM-DD"))?;
+    if day.weekday() != Weekday::Mon {
+        return Err(format!("week {date:?} does not start on Monday"));
+    }
+    Ok(day)
 }
 
 /// 분기의 첫 달. 1분기 → 1월, 2분기 → 4월 …
@@ -199,15 +210,6 @@ mod tests {
             (Ecos, A, "2023", ymd(2023, 1, 1)),
             (Kosis, A, "2015", ymd(2015, 1, 1)),
             (Reb, M, "202611", ymd(2026, 11, 1)),
-            (Reb, W, "202649", ymd(2026, 11, 30)),
-            // 연말·연초: 1주가 앞 해 12월에 시작하거나, 53주가 있는 해
-            (Reb, W, "202452", ymd(2024, 12, 23)),
-            (Reb, W, "202501", ymd(2024, 12, 30)),
-            (Reb, W, "202552", ymd(2025, 12, 22)),
-            (Reb, W, "202601", ymd(2025, 12, 29)),
-            (Reb, W, "202053", ymd(2020, 12, 28)),
-            (Reb, W, "202101", ymd(2021, 1, 4)),
-            (Reb, W, "202653", ymd(2026, 12, 28)),
         ];
         for (source, cycle, raw, want) in cases {
             assert_eq!(
@@ -235,9 +237,7 @@ mod tests {
             (Ecos, A, "２０２３"),  // 전각 숫자
             (Kosis, D, "20261001"), // KOSIS 일 주기는 없다
             (DataGoKr, M, "202401"),
-            (Reb, W, "202500"),
-            (Reb, W, "202553"), // 2025년은 52주까지다
-            (Reb, W, "20261130"),
+            (Reb, W, "202649"),   // 주 번호로는 계산하지 않는다(week_start)
             (Reb, D, "20261130"), // 부동산원은 W, M만 쓴다
             (Reb, Q, "202601"),
             (Ecos, W, "202649"),
@@ -247,6 +247,22 @@ mod tests {
                 period_start(source, cycle, raw).is_err(),
                 "{source:?} {cycle:?} {raw}"
             );
+        }
+    }
+
+    #[test]
+    fn week_start_is_monday_date() {
+        assert_eq!(week_start("2022-12-26"), Ok(ymd(2022, 12, 26)));
+        for bad in [
+            "2026-12-01", // 화요일
+            "2026-11-31", // 없는 날
+            "2026-1-05",
+            "20261130",
+            "2026-11-30 ",
+            "202649",
+            "",
+        ] {
+            assert!(week_start(bad).is_err(), "{bad:?}");
         }
     }
 }
