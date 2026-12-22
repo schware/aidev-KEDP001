@@ -18,7 +18,8 @@ if [ -f .env ]; then
     case "$name" in ECOS_API_KEY|KOSIS_API_KEY|DATA_GO_KR_API_KEY|REB_API_KEY|kedp_go|kedp_rust) ;; *) continue ;; esac
     value="${value%\"}"; value="${value#\"}"
     [ "${#value}" -lt 8 ] && continue
-    if printf '%s' "$added" | grep -qF -- "$value"; then
+    # printf | grep -q는 큰 diff에서 pipefail 때문에 찾고도 실패로 처리된다. 그래서 pipe를 쓰지 않는다.
+    if grep -qF -- "$value" <<<"$added"; then
       echo "[pre-commit] Blocked: the value of $name from .env is in the staged changes." >&2
       exit 1
     fi
