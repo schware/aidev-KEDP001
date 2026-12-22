@@ -39,6 +39,8 @@ type AdminIndicator struct {
 	Notice      *string
 	// Related는 관련 지표 id다(관리자가 정한 순서).
 	Related []string
+	// Refetch가 참이면 다음 수집에서 차트 기간 전체를 다시 받는다(읽기만).
+	Refetch bool
 }
 
 // AdminIndicators는 지표를 모두 읽는다(숨긴 지표, 화면 설정이 없는 지표도). 순서는 화면 순서, 그다음 id다.
@@ -70,7 +72,8 @@ func (s *Store) adminIndicators(ctx context.Context, q querier, id string) ([]Ad
 		       d.indicator_id IS NOT NULL, coalesce(d.is_visible, false), d.sort_order, d.chart_period,
 		       `+decimalsExpr+`, d.notice,
 		       coalesce((SELECT array_agg(r.related_indicator_id ORDER BY r.sort_order, r.related_indicator_id)
-		                 FROM indicator_relation r WHERE r.indicator_id = i.id), '{}')
+		                 FROM indicator_relation r WHERE r.indicator_id = i.id), '{}'),
+		       i.refetch
 		FROM indicator i
 		LEFT JOIN indicator_display d ON d.indicator_id = i.id
 		WHERE $1 = '' OR i.id = $1
@@ -83,7 +86,7 @@ func (s *Store) adminIndicators(ctx context.Context, q querier, id string) ([]Ad
 		var period pgtype.Interval
 		err := row.Scan(&a.ID, &a.Name, &a.Source, &a.StatCode, &a.Cycle, &a.Category, &a.OrgID, &a.ItemCode, &a.ValueField,
 			&a.Classes, &a.Unit, &a.SourceUnit,
-			&a.HasDisplay, &a.Visible, &a.Order, &period, &a.Decimals, &a.Notice, &a.Related)
+			&a.HasDisplay, &a.Visible, &a.Order, &period, &a.Decimals, &a.Notice, &a.Related, &a.Refetch)
 		if period.Valid {
 			p := FormatPeriod(period)
 			a.ChartPeriod = &p
@@ -161,7 +164,13 @@ func numberFormat(base, param string) string {
 		ELSE %[1]s || jsonb_build_object('decimals', %[2]s::int) END`, base, param)
 }
 
-// Edit는 지표에서 바꿀 수 있는 값이다. id, 제공처, 코드, 노출, 순서는 바꾸지 않는다.
+// Codes는 제공처에 요청하는 코드다. 빈 글자는 NULL로 넣는다(ItemCode, OrgID).
+type Codes struct {
+	StatCode, ItemCode, OrgID string
+	Classes                   []string
+}
+
+// Edit는 지표에서 바꿀 수 있는 값이다. id, 제공처, value_field, 노출, 순서는 바꾸지 않는다.
 type Edit struct {
 	Name, Cycle, Unit string
 	Category          string
@@ -169,12 +178,15 @@ type Edit struct {
 	Decimals          *int
 	Notice            string
 	Related           []string
+	// Codes가 nil이면 코드를 그대로 둔다.
+	Codes *Codes
 }
 
 // UpdateIndicator는 지표 id를 e로 고친다. 관련 지표는 e.Related로 바꾼다. 한 transaction이다.
 // 화면 설정이 없던 지표는 노출 안 함, 맨 뒤 순서로 화면 설정을 만든다.
 // 지표가 없으면 ErrNotFound, 없는 구분이나 관련 지표가 있으면 *FieldError다.
 // 주기를 바꿔도 이전 주기의 관측값은 남는다(KEDP001-D022 11).
+// 코드가 실제로 달라지면 다시 받기 표시(refetch)를 켠다. 관측값은 지우지 않고, 다음 수집이 차트 기간 전체를 덮어쓴다(Issue #113).
 func (s *Store) UpdateIndicator(ctx context.Context, id string, e Edit) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
@@ -188,6 +200,19 @@ func (s *Store) UpdateIndicator(ctx context.Context, id string, e Edit) error {
 		}
 		if tag.RowsAffected() == 0 {
 			return ErrNotFound
+		}
+		if c := e.Codes; c != nil {
+			classes := c.Classes
+			if classes == nil {
+				classes = []string{}
+			}
+			if _, err := tx.Exec(ctx, `
+				UPDATE indicator SET stat_code = $2, item_code = NULLIF($3, ''), org_id = NULLIF($4, ''), classes = $5, refetch = true
+				WHERE id = $1 AND (stat_code, coalesce(item_code, ''), coalesce(org_id, ''), classes)
+				                  IS DISTINCT FROM ($2, $3, $4, $5::text[])`,
+				id, c.StatCode, c.ItemCode, c.OrgID, classes); err != nil {
+				return wrap("update indicator codes", err)
+			}
 		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO indicator_display (indicator_id, is_visible, sort_order, chart_period, number_format, notice)

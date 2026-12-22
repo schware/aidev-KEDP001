@@ -54,6 +54,7 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
 
 type Body = Record<string, unknown>
 const editKeys = ['name', 'category', 'cycle', 'unit', 'chart_period', 'decimals', 'notice', 'related']
+const codeKeys = ['stat_code', 'item_code', 'classes', 'org_id'] as const
 const addKeys = [...editKeys, 'id', 'source', 'stat_code', 'item_code', 'classes', 'org_id', 'value_field', 'visible']
 const isStr = (v: unknown): v is string => typeof v === 'string'
 const nonEmpty = (v: unknown) => isStr(v) && v.trim() !== ''
@@ -86,17 +87,31 @@ function validate(b: Body, keys: string[], selfId: string, required: string[]): 
   return e
 }
 
+/** 제공처마다 꼭 있어야 하는 코드(5.5). */
+function validateCodes(b: Body): Record<string, string> {
+  const e: Record<string, string> = {}
+  if ('stat_code' in b && !nonEmpty(b.stat_code)) e.stat_code = 'required'
+  if ((b.source === 'ecos' || b.source === 'kosis' || b.source === 'reb') && !nonEmpty(b.item_code)) e.item_code = `required for ${b.source}`
+  if (b.source === 'data-go-kr' && b.item_code != null && b.item_code !== '') e.item_code = 'must be empty for data-go-kr'
+  if (b.source === 'kosis' && !nonEmpty(b.org_id)) e.org_id = 'required for kosis'
+  if (b.classes !== undefined && !(Array.isArray(b.classes) && b.classes.every(nonEmpty))) e.classes = 'must not contain empty codes'
+  if (b.source === 'reb' && !(Array.isArray(b.classes) && b.classes.length === 1)) e.classes = 'must have one code (CLS_ID) for reb'
+  return e
+}
+
+/** 5.6: 요청에 있는 코드를 지금 코드에 덮는다. 빠지거나 null이면 그대로다. */
+function mergedCodes(f: Fake, b: Body): Body {
+  const out: Body = { source: f.source }
+  for (const k of codeKeys) out[k] = b[k] ?? f[k]
+  return out
+}
+
 function validateAdd(b: Body): Record<string, string> {
   const e = validate(b, addKeys, String(b.id), ['id', 'name', 'category', 'source', 'stat_code', 'cycle', 'chart_period'])
   if ('id' in b && !(isStr(b.id) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(b.id))) e.id = 'must be lowercase letters and digits joined by -'
   if ('source' in b && !['ecos', 'kosis', 'data-go-kr', 'reb'].includes(b.source as string)) e.source = 'must be one of ecos, kosis, data-go-kr, reb'
-  if ('stat_code' in b && !nonEmpty(b.stat_code)) e.stat_code = 'must not be empty'
-  if ((b.source === 'ecos' || b.source === 'kosis' || b.source === 'reb') && !nonEmpty(b.item_code)) e.item_code = 'required for ecos, kosis, reb'
-  if (b.source === 'data-go-kr' && b.item_code != null && b.item_code !== '') e.item_code = 'must be empty for data-go-kr'
-  if (b.source === 'kosis' && !nonEmpty(b.org_id)) e.org_id = 'required for kosis'
+  Object.assign(e, validateCodes(b))
   if (b.source === 'data-go-kr' && !nonEmpty(b.value_field)) e.value_field = 'required for data-go-kr'
-  if (b.classes !== undefined && !(Array.isArray(b.classes) && b.classes.every(nonEmpty))) e.classes = 'must be an array of non-empty codes'
-  if (b.source === 'reb' && !(Array.isArray(b.classes) && b.classes.length === 1)) e.classes = 'must have one code (CLS_ID) for reb'
   if (b.visible !== undefined && typeof b.visible !== 'boolean') e.visible = 'must be true or false'
   return e
 }
@@ -200,6 +215,7 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, pat
       decimals: null,
       notice: null,
       related: [],
+      refetch: false,
       last_collected_at: null,
     }
     applyEdit(f, { related: [], ...body })
@@ -212,9 +228,19 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, pat
     const f = fakes.find((x) => x.id === decodeURIComponent(m[1]))
     if (!f) return send(res, 404, { error: 'indicator not found' })
     if (!isObj(body)) return send(res, 400, { error: 'invalid JSON' })
-    const e = validate(body, editKeys, f.id, ['name', 'category', 'cycle', 'chart_period', 'related'])
+    const codes = mergedCodes(f, body)
+    const e = {
+      ...validate(body, [...editKeys, ...codeKeys], f.id, ['name', 'category', 'cycle', 'chart_period', 'related']),
+      ...validateCodes(codes),
+    }
     if (Object.keys(e).length > 0) return send(res, 400, { error: 'invalid input', fields: e })
     applyEdit(f, body)
+    const before = JSON.stringify(codeKeys.map((k) => f[k]))
+    f.stat_code = (codes.stat_code as string).trim()
+    f.item_code = strOrNull(codes.item_code)
+    f.org_id = strOrNull(codes.org_id)
+    f.classes = (codes.classes as string[]).map((c) => c.trim())
+    if (JSON.stringify(codeKeys.map((k) => f[k])) !== before) f.refetch = true
     return send(res, 200, toAdmin(f))
   }
   if (route === '/categories') {

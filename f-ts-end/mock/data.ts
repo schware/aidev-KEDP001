@@ -57,6 +57,7 @@ function fake(x: Init): Fake {
     decimals: null,
     notice: null,
     related: [],
+    refetch: false,
     last_collected_at: collected,
     seriesCycle: x.cycle,
     ...x,

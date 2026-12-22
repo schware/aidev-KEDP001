@@ -92,7 +92,7 @@ go run ./cmd/server -once    # 지금 한 번 수집하고 끝낸다(trigger = m
 지표 하나의 수집 순서(`internal/collect`, `b-proto/README.md` 흐름):
 
 1. `collection_run`에 `running`으로 넣는다.
-2. 수집 범위를 정한다. 관측값이 없으면 오늘에서 차트 기간(`indicator_display.chart_period`)을 뺀 날부터(KEDP001-D022 12), 있으면 마지막 관측값의 기간부터 오늘까지다. 마지막 기간을 다시 받는 것은 값이 고쳐졌을 수 있어서다. 한국부동산원만 관측값이 있어도 늘 차트 기간 전체를 다시 받는다(지수의 기준 시점이 바뀌면 옛 기준과 새 기준이 섞이므로, KEDP001-D027).
+2. 수집 범위를 정한다. 관측값이 없으면 오늘에서 차트 기간(`indicator_display.chart_period`)을 뺀 날부터(KEDP001-D022 12), 있으면 마지막 관측값의 기간부터 오늘까지다. 마지막 기간을 다시 받는 것은 값이 고쳐졌을 수 있어서다. 다시 받기 표시(`indicator.refetch`)가 있는 지표는 관측값이 있어도 차트 기간 전체를 받고, 성공하면 표시를 끈다(Issue #113). 한국부동산원은 관측값이 있어도 늘 차트 기간 전체를 다시 받는다(지수의 기준 시점이 바뀌면 옛 기준과 새 기준이 섞이므로, KEDP001-D027).
 3. 제공처에 요청하고 받은 응답을 Rust `ProcessPage`로 넘긴다. 오류·데이터 없음 응답도 넘긴다(원본 응답은 Rust가 남긴다). 전체 행 수가 1000행을 넘으면 페이지마다 요청하고 넘긴다(ECOS, 공공데이터포털, 한국부동산원. KEDP001-D022 21).
 4. Rust 결과로 `collection_run`을 고친다. `row_count`는 모든 페이지의 (새로 넣음 + 덮어씀 + 그대로) 행 수다. 빈 값으로 건너뛴 행은 세지 않는다.
 
@@ -136,6 +136,7 @@ $P < b-sql-db/migrations/0002_roles.up.sql
 $P < b-sql-db/migrations/0003_visits.up.sql
 $P < b-sql-db/migrations/0004_category.up.sql
 $P < b-sql-db/migrations/0009_reb.up.sql
+$P < b-sql-db/migrations/0010_cpi_2025.up.sql
 $P < b-go-end/internal/store/testdata/read.sql
 (cd b-go-end && KEDP_TEST_DB_NAME=kedp_api_check go test -count=1 ./internal/store)
 docker exec kedp-postgres dropdb -U sunmoon kedp_api_check
@@ -152,6 +153,7 @@ $P < b-sql-db/migrations/0002_roles.up.sql
 $P < b-sql-db/migrations/0003_visits.up.sql
 $P < b-sql-db/migrations/0004_category.up.sql
 $P < b-sql-db/migrations/0009_reb.up.sql
+$P < b-sql-db/migrations/0010_cpi_2025.up.sql
 $P < b-go-end/internal/store/testdata/admin.sql
 (cd b-go-end && KEDP_ADMIN_TEST_DB_NAME=kedp_admin_check go test -count=1 ./internal/store)
 docker exec kedp-postgres dropdb -U sunmoon kedp_admin_check

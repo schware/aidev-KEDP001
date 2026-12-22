@@ -161,6 +161,59 @@ func TestCycleChangeCollectsFromStart(t *testing.T) {
 	t.Error("a-rate is not a target")
 }
 
+// 코드가 달라졌을 때만 다시 받기 표시를 켠다. 관측값은 지우지 않는다. 표시는 그 코드로 받은 뒤에만 끈다(Issue #113).
+func TestCodeChangeSetsRefetch(t *testing.T) {
+	s := openAdminDB(t)
+	refetch := func() bool {
+		t.Helper()
+		targets, err := s.Targets(bg, day("2026-10-30"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range targets {
+			if x.Indicator.ID == "a-pop" {
+				return x.Refetch
+			}
+		}
+		t.Fatal("a-pop is not a target")
+		return false
+	}
+	edit := func(c *Codes) {
+		t.Helper()
+		if err := s.UpdateIndicator(bg, "a-pop", Edit{Name: "인구", Category: "population", Cycle: "A", ChartPeriod: "20 years",
+			Notice: "안내 문구", Related: []string{}, Codes: c}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	edit(nil)
+	edit(&Codes{StatCode: "DT_1", ItemCode: "T1", OrgID: "101", Classes: []string{"00"}})
+	if refetch() {
+		t.Error("same codes set refetch")
+	}
+	edit(&Codes{StatCode: "DT_2", ItemCode: "A", OrgID: "101", Classes: []string{"00"}})
+	if !refetch() {
+		t.Error("changed codes did not set refetch")
+	}
+	a, err := s.AdminIndicator(bg, "a-pop")
+	if err != nil || a.StatCode != "DT_2" || *a.ItemCode != "A" || *a.OrgID != "101" || !a.Refetch {
+		t.Errorf("got %+v, %v", a, err)
+	}
+	ind := config.Indicator{ID: "a-pop", StatCode: "DT_1", ItemCode: "T1", OrgID: "101", Classes: []string{"00"}}
+	if err := s.ClearRefetch(bg, ind); err != nil || !refetch() {
+		t.Errorf("collecting with old codes cleared refetch (err %v)", err)
+	}
+	ind.StatCode, ind.ItemCode = "DT_2", "A"
+	if err := s.ClearRefetch(bg, ind); err != nil || refetch() {
+		t.Errorf("refetch was not cleared (err %v)", err)
+	}
+	// 다음 시험이 쓰는 값으로 되돌린다.
+	edit(&Codes{StatCode: "DT_1", ItemCode: "T1", OrgID: "101", Classes: []string{"00"}})
+	ind.StatCode, ind.ItemCode = "DT_1", "T1"
+	if err := s.ClearRefetch(bg, ind); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestUpdateIndicatorCreatesDisplay(t *testing.T) {
 	s := openAdminDB(t)
 	if err := s.UpdateIndicator(bg, "a-bare", Edit{Name: "설정 없음", Category: "growth", Cycle: "Q", ChartPeriod: "2 years",

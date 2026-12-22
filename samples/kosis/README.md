@@ -63,3 +63,18 @@ go run ./cmd/server -indicator kosis-total-population -start 2015 -end 2025
 cd b-go-end
 go run ./cmd/sample -out ../samples/repository/d024 -list ../samples/repository/d024/round2.yaml   # round3~7.yaml도 같은 방법
 ```
+
+## 2025년 기준 물가 새 표 (Issue #113)
+
+받은 날: 2026-12-23. KOSIS가 2026-12-18에 `DT_1J22042`를 삭제하고 `DT_1M25042`를 만들었다. 위의 `DT_1J22042` 샘플 4개는 옛 표의 기록이다. 지금은 다시 받을 수 없다(오류 21, "해당 통계표가 존재하지 않습니다.").
+
+| 파일 | 지표 | 행 | 요청 |
+| --- | --- | --- | --- |
+| `DT_1M25042-A-0-M-201601-202612.json` | `kosis-cpi-yoy` 소비자물가지수 전년 동월 대비 | 131 | `apiKey=***&endPrdDe=202612&format=json&itmId=A&jsonVD=Y&method=getList&objL1=0&orgId=101&prdSe=M&startPrdDe=201601&tblId=DT_1M25042` |
+| `DT_1M25042-A-1-M-201601-202612.json` | `kosis-living-cpi-yoy` 생활물가지수 전년 동월 대비 | 131 | `apiKey=***&endPrdDe=202612&format=json&itmId=A&jsonVD=Y&method=getList&objL1=1&orgId=101&prdSe=M&startPrdDe=201601&tblId=DT_1M25042` |
+| `DT_1M25042-A-2-M-201601-202612.json` | `kosis-fresh-food-cpi-yoy` 신선식품지수 전년 동월 대비 | 131 | `apiKey=***&endPrdDe=202612&format=json&itmId=A&jsonVD=Y&method=getList&objL1=2&orgId=101&prdSe=M&startPrdDe=201601&tblId=DT_1M25042` |
+| `DT_1M25042-A-4-M-201601-202612.json` | `kosis-core-cpi-yoy` 근원물가(식료품·에너지 제외) 전년 동월 대비 | 131 | `apiKey=***&endPrdDe=202612&format=json&itmId=A&jsonVD=Y&method=getList&objL1=4&orgId=101&prdSe=M&startPrdDe=201601&tblId=DT_1M25042` |
+
+- 전년동월비 항목 코드는 `A`다(옛 표 `T03`). 분류 코드는 같다.
+- 새 표에는 `UNIT_NM`(`%`)이 있다.
+- 오류 21은 두 가지로 온다: 표가 없을 때 "해당 통계표가 존재하지 않습니다.", 항목 코드가 틀렸을 때 "잘못된 요청 변수를 호출 하였습니다."

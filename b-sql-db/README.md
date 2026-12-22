@@ -22,13 +22,15 @@ b-sql-db/
 │   ├── 0008_rust_source_unit.up.sql   kedp_rust에 indicator.source_unit 칸 UPDATE 권한(Rust #76)
 │   ├── 0008_rust_source_unit.down.sql 그 권한만 거둔다(채워진 값은 남는다)
 │   ├── 0009_reb.up.sql        한국부동산원 제공처, 주간 주기 W, 지표 16개(KEDP001-D027)
-│   └── 0009_reb.down.sql      부동산원 지표, 관측값·이력, 수집 기록, 원본 응답, 제공처, 주기 W를 없앤다
+│   ├── 0009_reb.down.sql      부동산원 지표, 관측값·이력, 수집 기록, 원본 응답, 제공처, 주기 W를 없앤다
+│   ├── 0010_cpi_2025.up.sql   물가 지표 4개를 새 표로 바꾸고 다시 받기 표시 refetch를 더한다(Issue #113)
+│   └── 0010_cpi_2025.down.sql 옛 코드로 돌리고 refetch 칸을 없앤다(관측값은 그대로)
 └── checks/
     ├── applied.sql            어느 migration까지 적용했는지 보기 (읽기만 한다. 실제 DB에 써도 된다)
     └── smoke.sql              권한, 기간 검사, 이력 트리거, 원본 주소 검사 확인 (시험 DB 전용)
 ```
 
-- 적용은 번호 순서(0001 → … → 0009), 되돌리기는 반대 순서(0009 → … → 0001)로 한다.
+- 적용은 번호 순서(0001 → … → 0010), 되돌리기는 반대 순서(0010 → … → 0001)로 한다.
 - 파일마다 `BEGIN`/`COMMIT`으로 감싸 있어 중간에 실패하면 그 파일 전체가 적용되지 않는다.
 - 접속 정보와 비밀번호는 저장소에 쓰지 않는다. 계정 비밀번호는 적용한 뒤 소유자가 정한다(아래 "비밀번호").
 - PostgreSQL 11 이상이 필요하다(`EXECUTE FUNCTION`). 개발 서버는 PostgreSQL 17이다.
@@ -63,6 +65,7 @@ $K < b-sql-db/migrations/0006_indicators_d024_org.up.sql
 $K < b-sql-db/migrations/0007_indicator_facility_investment.up.sql
 $K < b-sql-db/migrations/0008_rust_source_unit.up.sql
 $K < b-sql-db/migrations/0009_reb.up.sql
+$K < b-sql-db/migrations/0010_cpi_2025.up.sql
 ```
 
 이미 적용한 번호는 건너뛰고 그다음 번호부터 적용한다(예: 0003까지 적용한 DB에는 0004만). 배포 서버(lenovo-debian)는 `deploy/README.md` 7.2를 따른다.
@@ -159,6 +162,20 @@ $K -c "SELECT id, name FROM indicator WHERE id LIKE 'reb-%'"
 $K -c "SELECT i.cycle, d.is_visible, count(*) FROM indicator i JOIN indicator_display d ON d.indicator_id = i.id WHERE i.source_code = 'reb' GROUP BY 1, 2"
 ```
 
+### 0010 적용 순서
+
+`0010`은 물가 지표 4개의 코드를 KOSIS의 2025년 기준 새 표(`DT_1M25042`, 항목 `A`)로 바꾸고, 다시 받기 표시 `indicator.refetch`를 더해 이 4개에 켠다(Issue #113). 관측값은 지우지 않는다.
+
+- Go image를 #113이 들어간 것으로 바꾸기 **전에** 적용한다. `refetch` 칸이 없으면 새 Go는 **수집 전체를 시작하지 못하고** 관리자 지표 목록도 열리지 않는다.
+- 이 4개의 코드가 예상한 옛 코드가 아니면 멈추고 아무것도 바꾸지 않는다.
+- 되돌리기(`0010_cpi_2025.down.sql`)는 Go를 이전 image로 바꾼 뒤에 한다. 옛 표는 KOSIS에서 삭제되어 되돌리면 이 4개는 수집되지 않는다.
+
+적용 뒤 확인(4줄, `DT_1M25042 | A | t`). 새 Go로 한 번 수집하면 `refetch`가 `f`가 된다.
+
+```sh
+$K -c "SELECT id, stat_code, item_code, refetch FROM indicator WHERE id IN ('kosis-cpi-yoy', 'kosis-living-cpi-yoy', 'kosis-fresh-food-cpi-yoy', 'kosis-core-cpi-yoy') ORDER BY id"
+```
+
 ## 확인
 
 ```sh
@@ -196,6 +213,7 @@ docker exec -it kedp-postgres psql -h 127.0.0.1 -U kedp_rust -d kedp -c 'select 
 
 ```sh
 P="docker exec -i kedp-postgres psql -X -v ON_ERROR_STOP=1 -U sunmoon -d kedp_migration_check"
+$P < b-sql-db/migrations/0010_cpi_2025.down.sql
 $P < b-sql-db/migrations/0009_reb.down.sql
 $P < b-sql-db/migrations/0008_rust_source_unit.down.sql
 $P < b-sql-db/migrations/0007_indicator_facility_investment.down.sql
@@ -225,6 +243,7 @@ $P < b-sql-db/migrations/0006_indicators_d024_org.up.sql
 $P < b-sql-db/migrations/0007_indicator_facility_investment.up.sql
 $P < b-sql-db/migrations/0008_rust_source_unit.up.sql
 $P < b-sql-db/migrations/0009_reb.up.sql
+$P < b-sql-db/migrations/0010_cpi_2025.up.sql
 # 위 "되돌리기"를 한 뒤 다시 적용하고 smoke.sql을 한 번 더 돌린다
 docker exec kedp-postgres dropdb -U sunmoon kedp_migration_check
 ```

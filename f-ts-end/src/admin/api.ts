@@ -33,14 +33,16 @@ export interface AdminIndicator {
   decimals: number | null
   notice: string | null
   related: string[]
+  /** 참이면 다음 수집에서 차트 기간 전체를 다시 받는다(읽기만). */
+  refetch: boolean
 }
 
 export interface AdminIndicatorList {
   indicators: AdminIndicator[]
 }
 
-/** 지표 수정 요청(5.6). 바꿀 수 있는 칸만, 모두 보낸다. */
-export interface EditRequest {
+/** 추가와 수정에 같이 쓰는 화면 설정 칸. 모두 보낸다. */
+export interface SettingsRequest {
   name: string
   category: string
   cycle: Cycle
@@ -51,8 +53,16 @@ export interface EditRequest {
   related: string[]
 }
 
+/** 지표 수정 요청(5.6). 코드는 바뀐 칸만 보낸다. 빠진 코드는 서버가 그대로 둔다. */
+export interface EditRequest extends SettingsRequest {
+  stat_code?: string
+  item_code?: string
+  classes?: string[]
+  org_id?: string
+}
+
 /** 지표 추가 요청(5.5). */
-export interface AddRequest extends EditRequest {
+export interface AddRequest extends SettingsRequest {
   id: string
   source: SourceCode
   stat_code: string

@@ -6,16 +6,19 @@ import { useAdminAuth } from './auth.ts'
 import { periodUnits, type PeriodUnit } from './chartPeriod.ts'
 import {
   addBody,
+  changedCodes,
   cycles,
+  editableCodes,
   editBody,
+  editFromIndicator,
   emptyAddForm,
-  settingsFromIndicator,
   sourceFields,
   sourceLabel,
   sources,
   validateAdd,
   validateEdit,
   type AddForm,
+  type EditForm,
   type FieldErrors,
   type SettingsForm,
 } from './form.ts'
@@ -23,6 +26,7 @@ import { buttonClass, Field, FormErrors, inputClass, primaryButtonClass } from '
 import { adminAction } from '../events.ts'
 
 const settingsKeys = ['name', 'category', 'cycle', 'unit', 'chart_period', 'decimals', 'notice', 'related']
+const editKeys = [...settingsKeys, 'stat_code', 'item_code', 'org_id', 'classes']
 const addKeys = [...settingsKeys, 'id', 'source', 'stat_code', 'item_code', 'org_id', 'classes', 'value_field', 'visible']
 
 /** 저장 요청의 오류를 칸 오류나 일반 오류로 바꾼다. 401/403은 useAdminAuth가 처리한다. */
@@ -42,7 +46,7 @@ function useSaveError() {
   }
 }
 
-/** [편집]: 이름, 구분, 주기, 단위, 차트 기간, 소수 자릿수, 안내 문구, 관련 지표를 바꾼다. id, 제공처, 코드는 보기만 한다. */
+/** [편집]: 이름, 구분, 주기, 단위, 차트 기간, 소수 자릿수, 안내 문구, 관련 지표, 제공처 코드를 바꾼다. id와 제공처는 보기만 한다. */
 export function EditDialog({
   indicator,
   all,
@@ -57,24 +61,31 @@ export function EditDialog({
   onSaved: (updated: AdminIndicator) => void
 }) {
   const toSaveError = useSaveError()
-  const [form, setForm] = useState<SettingsForm>(() => settingsFromIndicator(indicator))
+  const [form, setForm] = useState<EditForm>(() => editFromIndicator(indicator))
   const [errors, setErrors] = useState<FieldErrors>({})
   const [message, setMessage] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const set = (p: Partial<EditForm>) => setForm((f) => ({ ...f, ...p }))
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    const v = validateEdit(form, indicator.id)
+    const v = validateEdit(form, indicator)
     setErrors(v)
     setMessage(undefined)
     if (Object.keys(v).length > 0) return
     if (form.cycle !== indicator.cycle && !window.confirm('주기를 바꾸면 이전 주기 값은 화면에 보이지 않게 됩니다. 바꿀까요?')) {
       return
     }
+    if (
+      Object.keys(changedCodes(form, indicator)).length > 0 &&
+      !window.confirm('제공처 코드를 바꾸면 다음 수집 때 차트 기간 전체를 새 코드로 다시 받아 덮어씁니다. 바꿀까요?')
+    ) {
+      return
+    }
     setBusy(true)
     adminAction('indicator_edit')
     try {
-      onSaved(await adminRequest<AdminIndicator>('PUT', indicatorPath(indicator.id), editBody(form)))
+      onSaved(await adminRequest<AdminIndicator>('PUT', indicatorPath(indicator.id), editBody(form, indicator)))
     } catch (err) {
       setBusy(false)
       const r = toSaveError(err)
@@ -88,10 +99,7 @@ export function EditDialog({
   const codes = [
     ['id', indicator.id],
     ['제공처', sourceLabel(indicator.source)],
-    ...sourceFields(indicator.source).map(({ field, label }): [string, string] => [
-      label,
-      field === 'classes' ? indicator.classes.join(', ') || '-' : (indicator[field] ?? '-'),
-    ]),
+    ...(indicator.value_field ? [['value_field', indicator.value_field]] : []),
   ]
 
   return (
@@ -107,14 +115,30 @@ export function EditDialog({
         </dl>
         <SettingsFields
           form={form}
-          onChange={(p) => setForm((f) => ({ ...f, ...p }))}
+          onChange={set}
           errors={errors}
           all={all}
           categories={categories}
           selfId={indicator.id}
           sourceUnit={indicator.source_unit}
         />
-        <FormErrors errors={errors} known={settingsKeys} message={message} />
+        <fieldset className="space-y-3 rounded-md border border-slate-200 p-3">
+          <legend className="px-1 text-sm font-medium text-slate-700">제공처 코드</legend>
+          <p className="text-xs text-slate-500">
+            제공처가 같은 통계의 표나 코드를 바꿨을 때만 고친다. 다른 통계로 바꾸려면 지표를 새로 추가한다.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {editableCodes(indicator.source).map(({ field, label }) => (
+              <Field key={field} label={label} error={errors[field]}>
+                <input className={inputClass} value={form[field]} onChange={(e) => set({ [field]: e.target.value })} />
+              </Field>
+            ))}
+          </div>
+          {indicator.refetch && (
+            <p className="text-xs text-amber-700">다음 수집 때 차트 기간 전체를 다시 받는다(아직 받지 못했다).</p>
+          )}
+        </fieldset>
+        <FormErrors errors={errors} known={editKeys} message={message} />
         <DialogButtons busy={busy} onClose={onClose} />
       </form>
     </Dialog>

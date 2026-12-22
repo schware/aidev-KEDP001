@@ -103,6 +103,38 @@ func checkCycle(e fieldErrors, cycle *string) {
 	}
 }
 
+// checkCodes는 제공처마다 꼭 있어야 하는 코드를 본다. 앞뒤 공백을 뺀 분류를 돌려준다.
+// indicator_ecos_check, indicator_kosis_check, indicator_data_go_kr_check, indicator_reb_check와 같다.
+func checkCodes(e fieldErrors, src string, c store.Codes) []string {
+	if c.StatCode == "" {
+		e["stat_code"] = "required"
+	}
+	switch src {
+	case "ecos", "kosis", "reb":
+		if c.ItemCode == "" {
+			e["item_code"] = "required for " + src
+		}
+	case "data-go-kr":
+		if c.ItemCode != "" {
+			e["item_code"] = "must be empty for data-go-kr"
+		}
+	}
+	if src == "kosis" && c.OrgID == "" {
+		e["org_id"] = "required for kosis"
+	}
+	if src == "reb" && len(c.Classes) != 1 {
+		e["classes"] = "must have one code (CLS_ID) for reb"
+	}
+	classes := make([]string, 0, len(c.Classes))
+	for _, x := range c.Classes {
+		if x = strings.TrimSpace(x); x == "" {
+			e["classes"] = "must not contain empty codes"
+		}
+		classes = append(classes, x)
+	}
+	return classes
+}
+
 // addRequest는 POST /api/admin/indicators의 본문이다.
 type addRequest struct {
 	ID         *string  `json:"id"`
@@ -138,66 +170,64 @@ func (q addRequest) validate() (store.NewIndicator, fieldErrors) {
 	case !slices.Contains(sources, src):
 		e["source"] = "must be one of ecos, kosis, data-go-kr, reb"
 	}
-	if text(q.StatCode) == "" {
-		e["stat_code"] = "required"
-	}
 	checkCycle(e, q.Cycle)
-	itemCode, orgID, valueField := text(q.ItemCode), text(q.OrgID), text(q.ValueField)
-	// indicator_ecos_check, indicator_kosis_check, indicator_data_go_kr_check, indicator_reb_check
-	switch src {
-	case "ecos":
-		if itemCode == "" {
-			e["item_code"] = "required for ecos"
-		}
-	case "kosis":
-		if itemCode == "" {
-			e["item_code"] = "required for kosis"
-		}
-		if orgID == "" {
-			e["org_id"] = "required for kosis"
-		}
-	case "data-go-kr":
-		if itemCode != "" {
-			e["item_code"] = "must be empty for data-go-kr"
-		}
-		if valueField == "" {
-			e["value_field"] = "required for data-go-kr"
-		}
-	case "reb":
-		if itemCode == "" {
-			e["item_code"] = "required for reb"
-		}
-		if len(q.Classes) != 1 {
-			e["classes"] = "must have one code (CLS_ID) for reb"
-		}
-	}
-	classes := make([]string, 0, len(q.Classes))
-	for _, c := range q.Classes {
-		if c = strings.TrimSpace(c); c == "" {
-			e["classes"] = "must not contain empty codes"
-		}
-		classes = append(classes, c)
+	codes := store.Codes{StatCode: text(q.StatCode), ItemCode: text(q.ItemCode), OrgID: text(q.OrgID), Classes: q.Classes}
+	valueField := text(q.ValueField)
+	codes.Classes = checkCodes(e, src, codes)
+	if src == "data-go-kr" && valueField == "" {
+		e["value_field"] = "required for data-go-kr"
 	}
 	q.display.check(e, id)
 	if len(e) > 0 {
 		return store.NewIndicator{}, e
 	}
 	return store.NewIndicator{
-		ID: id, Name: text(q.Name), Category: text(q.Category), Source: src, StatCode: text(q.StatCode), Cycle: *q.Cycle,
-		OrgID: orgID, ItemCode: itemCode, ValueField: valueField, Unit: text(q.Unit),
-		Classes: classes, Visible: q.Visible != nil && *q.Visible,
+		ID: id, Name: text(q.Name), Category: text(q.Category), Source: src, StatCode: codes.StatCode, Cycle: *q.Cycle,
+		OrgID: codes.OrgID, ItemCode: codes.ItemCode, ValueField: valueField, Unit: text(q.Unit),
+		Classes: codes.Classes, Visible: q.Visible != nil && *q.Visible,
 		ChartPeriod: *q.ChartPeriod, Decimals: q.Decimals, Notice: text(q.Notice), Related: nonNil(q.Related),
 	}, nil
 }
 
 // editRequest는 PUT /api/admin/indicators/{id}의 본문이다. 바꿀 수 있는 칸만 받는다.
 // 빠진 칸(unit, decimals, notice)은 null로 본다. related는 꼭 보낸다(관련 지표를 모두 지우려면 []).
+// 코드 네 칸(stat_code, item_code, classes, org_id)은 빠지거나 null이면 그대로 둔다.
 type editRequest struct {
-	Name     *string `json:"name"`
-	Category *string `json:"category"`
-	Cycle    *string `json:"cycle"`
-	Unit     *string `json:"unit"`
+	Name     *string  `json:"name"`
+	Category *string  `json:"category"`
+	Cycle    *string  `json:"cycle"`
+	Unit     *string  `json:"unit"`
+	StatCode *string  `json:"stat_code"`
+	ItemCode *string  `json:"item_code"`
+	Classes  []string `json:"classes"`
+	OrgID    *string  `json:"org_id"`
 	display
+}
+
+// codes는 지금 지표 b의 코드에 요청에 있는 코드를 덮은 값이다. 요청에 코드가 하나도 없으면 nil이다.
+func (q editRequest) codes(b store.AdminIndicator) (*store.Codes, fieldErrors) {
+	if q.StatCode == nil && q.ItemCode == nil && q.Classes == nil && q.OrgID == nil {
+		return nil, nil
+	}
+	c := store.Codes{StatCode: b.StatCode, ItemCode: text(b.ItemCode), OrgID: text(b.OrgID), Classes: b.Classes}
+	if q.StatCode != nil {
+		c.StatCode = text(q.StatCode)
+	}
+	if q.ItemCode != nil {
+		c.ItemCode = text(q.ItemCode)
+	}
+	if q.OrgID != nil {
+		c.OrgID = text(q.OrgID)
+	}
+	if q.Classes != nil {
+		c.Classes = q.Classes
+	}
+	e := fieldErrors{}
+	c.Classes = checkCodes(e, b.Source, c)
+	if len(e) > 0 {
+		return nil, e
+	}
+	return &c, nil
 }
 
 func (q editRequest) validate(id string) (store.Edit, fieldErrors) {
@@ -264,6 +294,10 @@ func changes(b, a store.AdminIndicator) string {
 	}
 	add("name", fmt.Sprintf("%q", b.Name), fmt.Sprintf("%q", a.Name))
 	add("category", b.Category, a.Category)
+	add("stat_code", str(&b.StatCode), str(&a.StatCode))
+	add("item_code", str(b.ItemCode), str(a.ItemCode))
+	add("classes", fmt.Sprint(b.Classes), fmt.Sprint(a.Classes))
+	add("org_id", str(b.OrgID), str(a.OrgID))
 	add("cycle", b.Cycle, a.Cycle)
 	add("unit", str(b.Unit), str(a.Unit))
 	add("chart_period", str(b.ChartPeriod), str(a.ChartPeriod))

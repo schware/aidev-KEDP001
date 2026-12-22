@@ -1,4 +1,4 @@
--- admin_test.go의 시험 데이터. 0001~0004, 0009 migration을 적용한 시험 DB(kedp_admin_check)에 superuser로 넣는다.
+-- admin_test.go의 시험 데이터. 0001~0004, 0009, 0010 migration을 적용한 시험 DB(kedp_admin_check)에 superuser로 넣는다.
 -- 시험이 값을 바꾸므로 시험마다 DB를 새로 만든다(b-go-end/README.md). kedp DB에는 넣지 않는다.
 
 \set ON_ERROR_STOP on

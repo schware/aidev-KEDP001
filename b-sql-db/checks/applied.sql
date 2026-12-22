@@ -15,6 +15,8 @@ FROM (VALUES
     ('0006_indicators_d024_org', EXISTS (SELECT FROM indicator WHERE id = 'kosis-wage-nominal')),
     ('0007_indicator_facility_investment', EXISTS (SELECT FROM indicator WHERE id = 'kosis-facility-investment-sa')),
     ('0008_rust_source_unit', has_column_privilege('kedp_rust', 'indicator', 'source_unit', 'UPDATE')),
-    ('0009_reb', EXISTS (SELECT FROM source WHERE code = 'reb'))
+    ('0009_reb', EXISTS (SELECT FROM source WHERE code = 'reb')),
+    ('0010_cpi_2025', EXISTS (SELECT FROM information_schema.columns
+                              WHERE table_schema = 'public' AND table_name = 'indicator' AND column_name = 'refetch'))
 ) AS m (migration, applied)
 ORDER BY m.migration;
