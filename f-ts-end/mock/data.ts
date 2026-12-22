@@ -32,6 +32,8 @@ export const categories: AdminCategory[] = [
 ]
 
 const notice = '이 정보는 신뢰할 수 없습니다. 투자 판단에 사용하지 마십시오.'
+const rebNotice =
+  '기준 시점을 100으로 둔 지수입니다. 가격이 아니며, 지역끼리 어디가 더 비싼지 비교하는 값이 아닙니다.'
 const collected = '2026-10-25T06:00:03+09:00'
 
 // 지어낸 값이 매끄럽게 오르내리게 한다.
@@ -61,6 +63,39 @@ function fake(x: Init): Fake {
   }
 }
 
+/** 부동산원 매매·전세 가격지수 16개(10.indicators). id와 이름만 실제와 같고 값과 코드는 지어낸 것이다. 월간은 숨긴다. */
+function rebFakes(): Fake[] {
+  const regions = [['kr', '전국'], ['seoul', '서울'], ['seodaemun', '서대문구'], ['gangnam', '강남구']]
+  const kinds = [['sale', '매매'], ['jeonse', '전세']]
+  let order = 20
+  return (['W', 'M'] as const).flatMap((cycle) =>
+    regions.flatMap(([region, regionName], r) =>
+      kinds.map(([kind, kindName], k) => {
+        const base = `reb-${kind}-${region}`
+        const weekly = cycle === 'W'
+        return fake({
+          id: `${base}-${weekly ? 'w' : 'm'}`,
+          name: `${regionName} ${kindName}가격지수(${weekly ? '주간' : '월간'})`,
+          category: 'housing',
+          source: 'reb',
+          stat_code: weekly ? 'FAKE-W' : 'FAKE-M',
+          classes: ['fake-class'],
+          cycle,
+          visible: weekly,
+          order: order++,
+          chart_period: weekly ? '5 years' : '20 years',
+          decimals: 2,
+          notice: rebNotice,
+          series: weekly
+            ? { last: '2026-10-19', count: 260, value: wave(98 + r, 3 + k, 0.05) }
+            : { last: '2026-09-01', count: 240, value: wave(92 + r, 8 + k, 0.05) },
+          related: [`${base}-${weekly ? 'm' : 'w'}`],
+        })
+      }),
+    ),
+  )
+}
+
 const initial: Fake[] = [
   // 40.api 5.4 응답 예시
   fake({ id: 'ecos-base-rate', name: '한국은행 기준금리', category: 'money', source: 'ecos', stat_code: '722Y001', item_code: '0101000',
@@ -87,10 +122,18 @@ const initial: Fake[] = [
   fake({ id: 'data-go-kr-kodex-inverse', name: 'KODEX 인버스', category: 'market', source: 'data-go-kr', stat_code: '114800', cycle: 'D',
     notice, order: 8, chart_period: '1 years', series: { last: '2026-10-29', count: 250, value: wave(1200, 80, 0.05) },
     related: ['data-go-kr-kodex-200'] }),
-  fake({ id: 'fake-sale-w', name: '매매가격지수(주간, 가짜)', category: 'housing', source: 'reb', stat_code: 'FAKE05', classes: ['fake-class'], cycle: 'W',
-    order: 11, chart_period: '5 years', decimals: 2, series: { last: '2026-10-19', count: 260, value: wave(100, 3, 0.05) }, related: ['fake-sale-m'] }),
-  fake({ id: 'fake-sale-m', name: '매매가격지수(월간, 가짜)', category: 'housing', source: 'reb', stat_code: 'FAKE06', classes: ['fake-class'], cycle: 'M',
-    visible: false, order: 12, chart_period: '20 years', decimals: 2, series: { last: '2026-09-01', count: 240, value: wave(95, 8, 0.05) }, related: ['fake-sale-w'] }),
+  // 메인 버튼의 대표 지표(50.web 2장). id만 실제와 같다.
+  fake({ id: 'ecos-gdp-growth-qoq', name: '실질 GDP 성장률(전기 대비)', category: 'growth', source: 'ecos', stat_code: 'FAKE05', cycle: 'Q', unit: '%',
+    order: 11, chart_period: '10 years', decimals: 1, series: { last: '2026-07-01', count: 40, value: wave(0.6, 0.9) } }),
+  fake({ id: 'kosis-cpi-yoy', name: '소비자물가지수 전년 동월 대비', category: 'price', source: 'kosis', stat_code: 'FAKE06', cycle: 'M', unit: '%',
+    order: 12, chart_period: '10 years', decimals: 1, series: { last: '2026-09-01', count: 120, value: wave(2, 1.5) } }),
+  fake({ id: 'ecos-usd-krw', name: '원·달러 환율(월평균)', category: 'external', source: 'ecos', stat_code: 'FAKE07', cycle: 'M', unit: '원',
+    order: 13, chart_period: '10 years', decimals: 1, series: { last: '2026-09-01', count: 120, value: wave(1300, 90) } }),
+  fake({ id: 'fake-credit', name: '가계 빚(가짜)', category: 'credit', source: 'ecos', stat_code: 'FAKE08', cycle: 'Q', unit: '조원',
+    order: 14, chart_period: '10 years', series: { last: '2026-04-01', count: 40, value: wave(1900, 50) } }),
+  fake({ id: 'kosis-unsold-housing', name: '미분양 주택', category: 'housing', source: 'kosis', stat_code: 'FAKE09', cycle: 'M', unit: '호',
+    order: 15, chart_period: '10 years', decimals: 0, series: { last: '2026-09-01', count: 120, value: wave(60000, 9000) } }),
+  ...rebFakes(),
   // 아직 수집하지 않은 지표: 값, 단위, 마지막 수집이 없다.
   fake({ id: 'fake-empty', name: '아직 수집 전(가짜)', category: 'price', source: 'ecos', stat_code: 'FAKE02', cycle: 'M', order: 9,
     chart_period: '10 years', last_collected_at: null }),
