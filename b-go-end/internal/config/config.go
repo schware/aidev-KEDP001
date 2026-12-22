@@ -17,12 +17,13 @@ type Keys struct {
 	ECOS     string
 	KOSIS    string
 	DataGoKr string
+	REB      string
 }
 
 // All은 비어 있지 않은 키를 모두 돌려준다. 키 가리기에 쓴다.
 func (k Keys) All() []string {
 	var out []string
-	for _, v := range []string{k.ECOS, k.KOSIS, k.DataGoKr} {
+	for _, v := range []string{k.ECOS, k.KOSIS, k.DataGoKr, k.REB} {
 		if v != "" {
 			out = append(out, v)
 		}
@@ -41,6 +42,7 @@ func LoadKeys(path string) (Keys, error) {
 		ECOS:     get("ECOS_API_KEY"),
 		KOSIS:    get("KOSIS_API_KEY"),
 		DataGoKr: get("DATA_GO_KR_API_KEY"),
+		REB:      get("REB_API_KEY"),
 	}, nil
 }
 
@@ -256,11 +258,11 @@ type Indicator struct {
 	OrgID    string `yaml:"org_id"`
 	StatCode string `yaml:"stat_code"`
 	ItemCode string `yaml:"item_code"`
-	// Classes는 분류 코드다. KOSIS는 objL1, objL2… 순서로 넣는다. ECOS는 ITEM_CODE2, ITEM_CODE3… 순서로 넣는다(지금 등록된 ECOS 지표는 비워 둔다).
+	// Classes는 분류 코드다. 부동산원은 지역 코드(CLS_ID) 하나다. KOSIS는 objL1, objL2… 순서로 넣는다. ECOS는 ITEM_CODE2, ITEM_CODE3… 순서로 넣는다(지금 등록된 ECOS 지표는 비워 둔다).
 	Classes []string `yaml:"classes"`
 	// ValueField는 공공데이터포털에서 지표 값으로 쓰는 항목이다(clpr, KEDP001-D022 8). 다른 제공처는 비운다.
 	ValueField string `yaml:"value_field"`
-	// Cycle은 D/M/Q/A다. 연은 A이고, KOSIS에 요청할 때만 Y로 바꾼다(KEDP001-D022 3).
+	// Cycle은 D/W/M/Q/A다. W(주간)는 부동산원만 쓴다(KEDP001-D027). 연은 A이고, KOSIS에 요청할 때만 Y로 바꾼다(KEDP001-D022 3).
 	Cycle string `yaml:"cycle"`
 	// Category는 구분 code다(category.code, b-sql-db/migrations/0004_category.up.sql).
 	Category string `yaml:"category"`

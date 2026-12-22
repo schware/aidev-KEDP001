@@ -4,7 +4,8 @@
 samples/
 ├── ecos/
 ├── kosis/
-└── data-go-kr/
+├── data-go-kr/
+└── reb/
 ```
 
 - 지표별 실제 정상 응답을 우선 저장한다.

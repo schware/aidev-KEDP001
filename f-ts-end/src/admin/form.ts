@@ -8,6 +8,7 @@ export type FieldErrors = Record<string, string>
 
 export const cycles: { value: Cycle; label: string }[] = [
   { value: 'D', label: 'D (일간)' },
+  { value: 'W', label: 'W (주간)' },
   { value: 'M', label: 'M (월간)' },
   { value: 'Q', label: 'Q (분기)' },
   { value: 'A', label: 'A (연간)' },
@@ -17,6 +18,7 @@ export const sources: { value: SourceCode; label: string }[] = [
   { value: 'ecos', label: 'ECOS' },
   { value: 'kosis', label: 'KOSIS' },
   { value: 'data-go-kr', label: '공공데이터포털' },
+  { value: 'reb', label: '한국부동산원' },
 ]
 
 export function sourceLabel(code: string): string {
@@ -44,6 +46,12 @@ export function sourceFields(source: SourceCode): { field: CodeField; label: str
       return [
         { field: 'stat_code', label: '종목 코드' },
         { field: 'value_field', label: 'value_field' },
+      ]
+    case 'reb':
+      return [
+        { field: 'stat_code', label: '통계표(STATBL_ID)' },
+        { field: 'item_code', label: '항목 코드(ITM_ID)' },
+        { field: 'classes', label: '지역 코드(CLS_ID, 하나)' },
       ]
   }
 }
@@ -145,7 +153,9 @@ export function validateAdd(f: AddForm, existingIds: string[]): FieldErrors {
   else if (existingIds.includes(id)) e.id = '같은 id가 이미 있습니다'
   for (const { field } of sourceFields(f.source)) {
     if (field === 'classes') {
-      if (parseClasses(f.classes).some((c) => c === '')) e.classes = '빈 분류 코드가 있습니다'
+      const codes = parseClasses(f.classes)
+      if (codes.some((c) => c === '')) e.classes = '빈 분류 코드가 있습니다'
+      else if (f.source === 'reb' && codes.length !== 1) e.classes = '지역 코드를 하나만 넣어 주세요'
     } else if (blank(f[field])) {
       e[field] = '꼭 넣어 주세요'
     }

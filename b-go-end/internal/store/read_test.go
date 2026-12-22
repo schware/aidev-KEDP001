@@ -12,7 +12,7 @@ import (
 )
 
 // openTestDB는 KEDP_TEST_DB_NAME 시험 DB에 kedp_go로 접속한다. 변수가 없으면 시험을 건너뛴다.
-// 시험 DB에는 migration 0001~0004와 testdata/read.sql을 넣어 둔다(b-go-end/README.md).
+// 시험 DB에는 migration 0001~0004, 0009와 testdata/read.sql을 넣어 둔다(b-go-end/README.md).
 func openTestDB(t *testing.T) *Store { return openDB(t, "KEDP_TEST_DB_NAME") }
 
 // openDB는 변수 env가 가리키는 시험 DB에 kedp_go로 접속한다. 변수가 없으면 시험을 건너뛴다.
@@ -150,6 +150,9 @@ func TestDetailPrevious(t *testing.T) {
 		// 월요일의 직전 값은 금요일이다. 차이는 numeric으로 빼서 0.3이다.
 		{"t-day", pt("2026-10-26", 100.4), ptr(pt("2026-10-23", 100.1)), ptr(0.3)},
 		{"t-one", pt("2026-04-01", 1.2), nil, nil},
+		// 주간은 7일 전 값이다(연말·연초를 지나도 같다). 그 주 값이 없으면 null이다.
+		{"t-week", pt("2026-01-05", 100.4), ptr(pt("2025-12-29", 100.1)), ptr(0.3)},
+		{"t-week-gap", pt("2026-01-05", 100.4), nil, nil},
 	}
 	for _, tt := range tests {
 		got, err := s.Detail(context.Background(), tt.id, day("2026-10-30"), 10)

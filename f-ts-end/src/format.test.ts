@@ -8,6 +8,10 @@ describe('formatPeriod', () => {
     expect(formatPeriod('2025-01-01', 'A')).toBe('2025')
   })
 
+  it('주간은 그 주 월요일 날짜 그대로다', () => {
+    expect(formatPeriod('2026-11-30', 'W')).toBe('2026-11-30')
+  })
+
   it('분기는 시작 달로 정한다', () => {
     expect(formatPeriod('2025-01-01', 'Q')).toBe('2025 Q1')
     expect(formatPeriod('2025-04-01', 'Q')).toBe('2025 Q2')
@@ -79,6 +83,7 @@ describe('formatValueUnit', () => {
 describe('formatCycle', () => {
   it('주기 이름', () => {
     expect(formatCycle('D')).toBe('일간')
+    expect(formatCycle('W')).toBe('주간')
     expect(formatCycle('M')).toBe('월간')
     expect(formatCycle('Q')).toBe('분기')
     expect(formatCycle('A')).toBe('연간')
@@ -128,6 +133,7 @@ describe('formatChange', () => {
   })
 
   it('주기마다 다른 이름', () => {
+    expect(formatChange('W', prev, 1, null)?.label).toBe('전주 대비')
     expect(formatChange('Q', prev, 1, null)?.label).toBe('전기 대비')
     expect(formatChange('D', prev, 1, null)?.label).toBe('직전 대비')
   })

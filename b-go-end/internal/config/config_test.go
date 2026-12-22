@@ -11,23 +11,24 @@ import (
 
 func TestLoadKeys(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".env")
-	content := "# comment\nECOS_API_KEY=ecos-test\nKOSIS_API_KEY=\"kosis-test\"\nDATA_GO_KR_API_KEY=\n"
+	content := "# comment\nECOS_API_KEY=ecos-test\nKOSIS_API_KEY=\"kosis-test\"\nDATA_GO_KR_API_KEY=\nREB_API_KEY=reb-test\n"
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("ECOS_API_KEY", "")
 	t.Setenv("KOSIS_API_KEY", "from-env")
 	t.Setenv("DATA_GO_KR_API_KEY", "")
+	t.Setenv("REB_API_KEY", "")
 
 	k, err := LoadKeys(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if k.ECOS != "ecos-test" || k.KOSIS != "from-env" || k.DataGoKr != "" {
-		t.Errorf("keys = ecos:%q kosis:%q data:%q", k.ECOS, k.KOSIS, k.DataGoKr)
+	if k.ECOS != "ecos-test" || k.KOSIS != "from-env" || k.DataGoKr != "" || k.REB != "reb-test" {
+		t.Errorf("keys = ecos:%q kosis:%q data:%q reb:%q", k.ECOS, k.KOSIS, k.DataGoKr, k.REB)
 	}
-	if got := k.All(); len(got) != 2 {
-		t.Errorf("All() len = %d, want 2", len(got))
+	if got := k.All(); len(got) != 3 {
+		t.Errorf("All() len = %d, want 3", len(got))
 	}
 }
 

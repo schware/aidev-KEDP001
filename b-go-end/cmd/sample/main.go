@@ -23,6 +23,7 @@ import (
 	datagokr "github.com/schware/aidev-KEDP001/b-go-end/internal/source/data_go_kr"
 	"github.com/schware/aidev-KEDP001/b-go-end/internal/source/ecos"
 	"github.com/schware/aidev-KEDP001/b-go-end/internal/source/kosis"
+	"github.com/schware/aidev-KEDP001/b-go-end/internal/source/reb"
 )
 
 func main() {
@@ -32,12 +33,12 @@ func main() {
 	timeout := flag.Duration("timeout", 20*time.Second, "요청 시간 제한")
 	var r Request
 	var classes string
-	flag.StringVar(&r.Source, "source", "", "제공처: ecos | kosis | data-go-kr")
-	flag.StringVar(&r.API, "api", "", "요청 종류. ecos: search(기본) | items, kosis: data(기본) | meta, data-go-kr: price(기본)")
-	flag.StringVar(&r.Stat, "stat", "", "ECOS 통계 코드, KOSIS tblId, 공공데이터포털 종목 코드")
-	flag.StringVar(&r.Item, "item", "", "ECOS ITEM_CODE1, KOSIS itmId")
-	flag.StringVar(&classes, "classes", "", "분류 코드, 쉼표로 나눈다. KOSIS objL1,objL2…, ECOS ITEM_CODE2,ITEM_CODE3…")
-	flag.StringVar(&r.Cycle, "cycle", "", "주기 (제공처 요청 값 그대로. ECOS A/Q/M/D, KOSIS Y/Q/M)")
+	flag.StringVar(&r.Source, "source", "", "제공처: ecos | kosis | data-go-kr | reb")
+	flag.StringVar(&r.API, "api", "", "요청 종류. ecos: search(기본) | items, kosis: data(기본) | meta, data-go-kr: price(기본), reb: table(기본)")
+	flag.StringVar(&r.Stat, "stat", "", "ECOS 통계 코드, KOSIS tblId, 공공데이터포털 종목 코드, 부동산원 STATBL_ID")
+	flag.StringVar(&r.Item, "item", "", "ECOS ITEM_CODE1, KOSIS itmId, 부동산원 ITM_ID")
+	flag.StringVar(&classes, "classes", "", "분류 코드, 쉼표로 나눈다. KOSIS objL1,objL2…, ECOS ITEM_CODE2,ITEM_CODE3…, 부동산원 CLS_ID(하나)")
+	flag.StringVar(&r.Cycle, "cycle", "", "주기 (제공처 요청 값 그대로. ECOS A/Q/M/D, KOSIS Y/Q/M, 부동산원 WK/MM)")
 	flag.StringVar(&r.Start, "start", "", "조회 시작 기간")
 	flag.StringVar(&r.End, "end", "", "조회 끝 기간")
 	flag.StringVar(&r.MetaType, "meta-type", "", "KOSIS getMeta type (예: ITM, TBL, PRD)")
@@ -72,6 +73,7 @@ type sources struct {
 	ecos     *ecos.Source
 	kosis    *kosis.Source
 	dataGoKr *datagokr.Source
+	reb      *reb.Source
 }
 
 // fetch는 요청 종류에 맞는 제공처 요청을 보낸다.
@@ -87,6 +89,12 @@ func (s sources) fetch(ctx context.Context, r Request) ([]byte, error) {
 		return s.kosis.FetchMeta(ctx, r.Org, r.Stat, r.MetaType)
 	case apiPrice:
 		return s.dataGoKr.Fetch(ctx, r.sourceRequest())
+	case apiTable:
+		body, err := s.reb.Fetch(ctx, r.sourceRequest())
+		if err != nil {
+			return nil, err
+		}
+		return body, reb.Check(body)
 	}
 	return nil, fmt.Errorf("api %q is not implemented", r.API)
 }
@@ -101,6 +109,7 @@ func run(envPath, outDir string, reqs []Request, timeout time.Duration) error {
 		ecos:     ecos.New(keys.ECOS, client),
 		kosis:    kosis.New(keys.KOSIS, client),
 		dataGoKr: datagokr.New(keys.DataGoKr, client),
+		reb:      reb.New(keys.REB, client),
 	}
 
 	failed := 0

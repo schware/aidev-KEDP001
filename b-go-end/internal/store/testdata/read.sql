@@ -1,8 +1,11 @@
--- read_test.go의 시험 데이터. 0001~0004 migration을 적용한 시험 DB에 superuser로 넣는다.
+-- read_test.go의 시험 데이터. 0001~0004, 0009 migration을 적용한 시험 DB에 superuser로 넣는다.
 -- kedp DB에는 넣지 않는다.
 
 \set ON_ERROR_STOP on
 BEGIN;
+
+-- 0009가 넣은 부동산원 지표는 이 시험의 목록에 나오지 않게 지운다(제공처와 주기 W는 남는다).
+DELETE FROM indicator WHERE source_code = 'reb';
 
 -- 구분: t-rate money(4), t-pop population(8). 카드는 구분 순서가 먼저라 sort_order와 반대로 t-rate가 앞이다.
 INSERT INTO indicator (id, name, source_code, stat_code, item_code, org_id, value_field, cycle, unit, source_unit, category_code) VALUES
@@ -20,7 +23,10 @@ INSERT INTO indicator (id, name, source_code, stat_code, item_code, org_id, valu
     -- 일 주기: 주말을 건너뛴 앞 관측값이 직전 값이다
     ('t-day', '일 주기', 'data-go-kr', '000001', NULL, NULL, 'clpr', 'D', NULL, NULL, 'market'),
     -- 관측값이 하나뿐이다
-    ('t-one', '하나뿐', 'ecos', 'ONE', 'Y', NULL, NULL, 'Q', NULL, NULL, 'money');
+    ('t-one', '하나뿐', 'ecos', 'ONE', 'Y', NULL, NULL, 'Q', NULL, NULL, 'money'),
+    -- 주간: 7일 전 값이 직전 값이다(KEDP001-D027). t-week-gap은 그 주 값이 없다
+    ('t-week', '주간', 'ecos', 'WEEK', 'Y', NULL, NULL, 'W', NULL, NULL, 'housing'),
+    ('t-week-gap', '주간 앞 주 없음', 'ecos', 'WGAP', 'Y', NULL, NULL, 'W', NULL, NULL, 'housing');
 
 -- 소수 자릿수: t-rate 2, t-pop은 없다
 INSERT INTO indicator_display (indicator_id, is_visible, sort_order, chart_period, number_format, notice) VALUES
@@ -60,7 +66,12 @@ FROM (VALUES
     ('t-day', 'D', '2026-10-22', '20261022', '99.9'),
     ('t-day', 'D', '2026-10-23', '20261023', '100.1'),
     ('t-day', 'D', '2026-10-26', '20261026', '100.4'),
-    ('t-one', 'Q', '2026-04-01', '2026Q2', '1.2')
+    ('t-one', 'Q', '2026-04-01', '2026Q2', '1.2'),
+    ('t-week', 'W', '2025-12-22', '202552', '99.9'),
+    ('t-week', 'W', '2025-12-29', '202601', '100.1'),
+    ('t-week', 'W', '2026-01-05', '202602', '100.4'),
+    ('t-week-gap', 'W', '2025-12-22', '202552', '99.9'),
+    ('t-week-gap', 'W', '2026-01-05', '202602', '100.4')
 ) AS o (indicator_id, cycle, period_start, period_raw, value);
 
 COMMIT;

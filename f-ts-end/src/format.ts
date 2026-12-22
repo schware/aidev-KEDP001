@@ -3,7 +3,7 @@ import type { Cycle, Point } from './api.ts'
 
 /**
  * 기간 시작일(YYYY-MM-DD)을 주기에 맞춰 보여준다(40.api 1.1).
- * D 2026-10-29, M 2026-09, Q 2025 Q2, A 2025. 형식이 다르면 받은 글 그대로다.
+ * D 2026-10-29, W 2026-11-30(그 주 월요일), M 2026-09, Q 2025 Q2, A 2025. 형식이 다르면 받은 글 그대로다.
  */
 export function formatPeriod(period: string, cycle: Cycle): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(period)
@@ -13,6 +13,7 @@ export function formatPeriod(period: string, cycle: Cycle): string {
   const [, year, month] = m
   switch (cycle) {
     case 'D':
+    case 'W':
       return period
     case 'M':
       return `${year}-${month}`
@@ -47,7 +48,13 @@ export function formatValueUnit(value: number, unit: string | null, decimals: nu
   return unit ? `${v} ${unit}` : v
 }
 
-const changeLabels: Record<Cycle, string> = { M: '전월 대비', Q: '전기 대비', A: '전년 대비', D: '직전 대비' }
+const changeLabels: Record<Cycle, string> = {
+  W: '전주 대비',
+  M: '전월 대비',
+  Q: '전기 대비',
+  A: '전년 대비',
+  D: '직전 대비',
+}
 
 /** 증감 표시(50.web 2장 카드 구성, 3장). up은 빨강 ▲, down은 파랑 ▼, same은 회색 "-"다. */
 export interface ChangeView {
@@ -87,7 +94,7 @@ function isPercent(unit: string | null): boolean {
   return unit?.trim().endsWith('%') ?? false
 }
 
-const cycleNames: Record<Cycle, string> = { D: '일간', M: '월간', Q: '분기', A: '연간' }
+const cycleNames: Record<Cycle, string> = { D: '일간', W: '주간', M: '월간', Q: '분기', A: '연간' }
 
 /** 주기 이름(월간 등). 모르는 값은 그대로다. */
 export function formatCycle(cycle: Cycle): string {

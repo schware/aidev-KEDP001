@@ -87,6 +87,10 @@ const initial: Fake[] = [
   fake({ id: 'data-go-kr-kodex-inverse', name: 'KODEX 인버스', category: 'market', source: 'data-go-kr', stat_code: '114800', cycle: 'D',
     notice, order: 8, chart_period: '1 years', series: { last: '2026-10-29', count: 250, value: wave(1200, 80, 0.05) },
     related: ['data-go-kr-kodex-200'] }),
+  fake({ id: 'fake-sale-w', name: '매매가격지수(주간, 가짜)', category: 'housing', source: 'reb', stat_code: 'FAKE05', classes: ['fake-class'], cycle: 'W',
+    order: 11, chart_period: '5 years', decimals: 2, series: { last: '2026-10-19', count: 260, value: wave(100, 3, 0.05) }, related: ['fake-sale-m'] }),
+  fake({ id: 'fake-sale-m', name: '매매가격지수(월간, 가짜)', category: 'housing', source: 'reb', stat_code: 'FAKE06', classes: ['fake-class'], cycle: 'M',
+    visible: false, order: 12, chart_period: '20 years', decimals: 2, series: { last: '2026-09-01', count: 240, value: wave(95, 8, 0.05) }, related: ['fake-sale-w'] }),
   // 아직 수집하지 않은 지표: 값, 단위, 마지막 수집이 없다.
   fake({ id: 'fake-empty', name: '아직 수집 전(가짜)', category: 'price', source: 'ecos', stat_code: 'FAKE02', cycle: 'M', order: 9,
     chart_period: '10 years', last_collected_at: null }),
@@ -105,12 +109,13 @@ const categoryOf = (code: string) => {
   const c = categories.find((x) => x.code === code)
   return { code, name: c?.name ?? code, order: c?.order ?? Infinity }
 }
-const sourceNames: Record<SourceCode, string> = { ecos: 'ECOS', kosis: 'KOSIS', 'data-go-kr': '공공데이터포털' }
+const sourceNames: Record<SourceCode, string> = { ecos: 'ECOS', kosis: 'KOSIS', 'data-go-kr': '공공데이터포털', reb: '한국부동산원' }
 
 /** last에서 주기만큼 거슬러 간 기간 시작일(YYYY-MM-DD). */
 function back(last: string, cycle: Cycle, n: number): string {
   const d = new Date(`${last}T00:00:00Z`)
   if (cycle === 'D') d.setUTCDate(d.getUTCDate() - n)
+  if (cycle === 'W') d.setUTCDate(d.getUTCDate() - 7 * n)
   if (cycle === 'M') d.setUTCMonth(d.getUTCMonth() - n)
   if (cycle === 'Q') d.setUTCMonth(d.getUTCMonth() - 3 * n)
   if (cycle === 'A') d.setUTCFullYear(d.getUTCFullYear() - n)
@@ -128,7 +133,7 @@ function series(f: Fake): Point[] {
 }
 
 /**
- * 직전 값과 차이(40.api 2.1). M, Q, A는 바로 앞 기간 값(없으면 null), D는 바로 앞 관측값이다.
+ * 직전 값과 차이(40.api 2.1). W, M, Q, A는 바로 앞 기간 값(없으면 null), D는 바로 앞 관측값이다.
  * 차이는 DB가 numeric으로 빼는 것처럼 보이게 소수 10자리에서 반올림한다.
  */
 function previousOf(f: Fake, s: Point[]): Pick<Card, 'previous' | 'change'> {

@@ -37,9 +37,9 @@ server: { proxy: { '/api': { target: 'http://127.0.0.1:8080', xfwd: true } } }
 
 | 값 | 형식 | 예 |
 | --- | --- | --- |
-| 기간 `period` | 기간 시작일 `YYYY-MM-DD`. 주기에 맞게 화면이 바꿔 보여준다 | M `2026-09-01` → `2026-09`, Q `2025-04-01` → `2025 Q2`, A `2025-01-01` → `2025` |
+| 기간 `period` | 기간 시작일 `YYYY-MM-DD`. 주기에 맞게 화면이 바꿔 보여준다 | W `2026-11-30`(그 주 월요일) → `2026-11-30`, M `2026-09-01` → `2026-09`, Q `2025-04-01` → `2025 Q2`, A `2025-01-01` → `2025` |
 | 값 `value` | JSON 숫자 | `2.5`, `51684564` |
-| 주기 `cycle` | `D`, `M`, `Q`, `A`(연) | `M` |
+| 주기 `cycle` | `D`, `W`(주), `M`, `Q`, `A`(연) | `M` |
 | 시각 | Asia/Seoul, RFC 3339 | `2026-10-25T06:00:03+09:00` |
 | 없는 값 | `null`. 목록은 비어 있으면 `[]`(`null`이 아니다) | |
 
@@ -126,7 +126,7 @@ GET /api/indicators
 
 | 주기 | 직전 값 |
 | --- | --- |
-| `M`, `Q`, `A` | 최신 기간의 바로 앞 기간(1개월, 1분기, 1년 전) 관측값. 그 기간 값이 없으면 `null`이다. 더 앞 기간 값으로 대신하지 않는다 |
+| `W`, `M`, `Q`, `A` | 최신 기간의 바로 앞 기간(7일, 1개월, 1분기, 1년 전) 관측값. 그 기간 값이 없으면 `null`이다. 더 앞 기간 값으로 대신하지 않는다 |
 | `D` | 최신 값 바로 앞의 관측값. 주말·휴일은 관측값이 없으므로 건너뛴다(예: 월요일의 직전 값은 금요일) |
 
 - 관측값이 하나뿐이거나 없으면 `previous`, `change` 모두 `null`이다.
@@ -203,8 +203,8 @@ GET /api/indicators/{id}
 | --- | --- | --- |
 | `id`, `name`, `category`, `cycle`, `unit`, `decimals` | | 2장과 같다 |
 | `notice` | 문자열 또는 `null` | 상세 화면 맨 위 안내 문구(`indicator_display.notice`). 있으면 눈에 띄게 보여준다(예: KODEX 레버리지·인버스) |
-| `source` | 객체 | 제공처 `code`(`ecos`, `kosis`, `data-go-kr`)와 화면 이름 `name`(`ECOS`, `KOSIS`, `공공데이터포털`) |
-| `stat_code` | 문자열 | 통계 코드(ECOS 통계 코드, KOSIS 표 id, 공공데이터포털 종목 코드) |
+| `source` | 객체 | 제공처 `code`(`ecos`, `kosis`, `data-go-kr`, `reb`)와 화면 이름 `name`(`ECOS`, `KOSIS`, `공공데이터포털`, `한국부동산원`) |
+| `stat_code` | 문자열 | 통계 코드(ECOS 통계 코드, KOSIS 표 id, 공공데이터포털 종목 코드, 부동산원 `STATBL_ID`) |
 | `last_collected_at` | 시각 또는 `null` | 마지막 수집 일시. 이 지표의 수집 기록(`collection_run`) 중 `success`로 끝난 마지막 시각이다. 데이터 없음·오류는 넣지 않는다. 없으면 `null` |
 | `latest` | 객체 또는 `null` | 현재값(최신 관측값) |
 | `previous`, `change` | | 직전 값과 차이. 2장, 2.1과 같다 |
@@ -332,13 +332,13 @@ GET /api/admin/indicators
 | `id` | 문자열 | 지표 id. 화면 주소 `/indicator/{id}`에도 쓴다 |
 | `name` | 문자열 | 지표 이름 |
 | `category` | 문자열 | 구분 code(5.11). 이름은 5.11 목록에서 찾는다 |
-| `source` | 문자열 | 제공처 `ecos`, `kosis`, `data-go-kr` |
-| `stat_code` | 문자열 | ECOS 통계 코드, KOSIS 표 id(`tblId`), 공공데이터포털 종목 코드 |
-| `item_code` | 문자열 또는 `null` | ECOS 항목 코드, KOSIS `itmId`. 공공데이터포털은 `null` |
+| `source` | 문자열 | 제공처 `ecos`, `kosis`, `data-go-kr`, `reb` |
+| `stat_code` | 문자열 | ECOS 통계 코드, KOSIS 표 id(`tblId`), 공공데이터포털 종목 코드, 부동산원 `STATBL_ID` |
+| `item_code` | 문자열 또는 `null` | ECOS 항목 코드, KOSIS `itmId`, 부동산원 `ITM_ID`. 공공데이터포털은 `null` |
 | `classes` | 문자열 배열 | 분류 코드. KOSIS `objL1`, `objL2`… 순서 |
 | `org_id` | 문자열 또는 `null` | KOSIS 기관 코드(`orgId`) |
 | `value_field` | 문자열 또는 `null` | 공공데이터포털에서 값으로 쓰는 항목(`clpr`) |
-| `cycle` | 문자열 | 주기 `D`, `M`, `Q`, `A` |
+| `cycle` | 문자열 | 주기 `D`, `W`, `M`, `Q`, `A` |
 | `unit` | 문자열 또는 `null` | 관리자가 넣은 단위. 있으면 응답 단위보다 먼저 쓴다(1.2) |
 | `source_unit` | 문자열 또는 `null` | 응답에 있는 단위(읽기만) |
 | `visible` | 참/거짓 | 메인 화면 노출 |
@@ -387,21 +387,21 @@ POST /api/admin/indicators
 | `id` | 예 | 영문 소문자와 숫자를 `-`로 이은 글(예: `kosis-kospi`). 같은 id가 있으면 409 |
 | `name` | 예 | 빈 글자가 아니다. 앞뒤 공백은 뺀다 |
 | `category` | 예 | 구분 code(5.11). 앞뒤 공백은 뺀다. 빠지거나 빈 글자면 `required`, 없는 code면 400 `fields.category` = `category "…" does not exist` |
-| `source` | 예 | `ecos`, `kosis`, `data-go-kr` |
+| `source` | 예 | `ecos`, `kosis`, `data-go-kr`, `reb` |
 | `stat_code` | 예 | 빈 글자가 아니다 |
-| `item_code` | 제공처마다 | `ecos`, `kosis`는 꼭 넣는다. `data-go-kr`은 비운다 |
+| `item_code` | 제공처마다 | `ecos`, `kosis`, `reb`는 꼭 넣는다. `data-go-kr`은 비운다 |
 | `org_id` | 제공처마다 | `kosis`는 꼭 넣는다 |
 | `value_field` | 제공처마다 | `data-go-kr`은 꼭 넣는다(`clpr`) |
-| `classes` | 아니요 | 문자열 배열. 빈 코드는 안 된다. 빠지면 `[]` |
-| `cycle` | 예 | `D`, `M`, `Q`, `A` |
+| `classes` | 제공처마다 | 문자열 배열. 빈 코드는 안 된다. 빠지면 `[]`. `reb`는 지역 코드(`CLS_ID`) 하나를 꼭 넣는다 |
+| `cycle` | 예 | `D`, `W`, `M`, `Q`, `A` |
 | `unit` | 아니요 | 빈 글자나 `null`이면 단위 없음 |
 | `visible` | 아니요 | 빠지면 `false` |
-| `chart_period` | 예 | `N years`, `N months`, `N days`만 받는다(N은 1~9999). 처음 수집할 과거 범위도 이 기간이다(KEDP001-D022 12) |
+| `chart_period` | 예 | `N years`, `N months`, `N days`만 받는다(N은 1~9999). 처음 수집할 과거 범위도 이 기간이다(KEDP001-D022 12). `reb`는 매번 이 기간 전체를 받는다(KEDP001-D027) |
 | `decimals` | 아니요 | 0~4 또는 `null` |
 | `notice` | 아니요 | 빈 글자나 `null`이면 없음 |
 | `related` | 아니요 | 있는 지표의 id 배열. 자기 자신, 같은 id 두 번은 안 된다. 빠지면 `[]` |
 
-- 규칙은 DB 제약(`b-sql-db/migrations/0001_schema.up.sql`, `0004_category.up.sql`)과 같다. DB에 넣기 전에 모두 검사하고, 틀린 칸을 모두 `fields`에 담아 400으로 돌려준다. 구분 code가 목록에 있는지와 관련 지표가 있는지만 DB에 넣을 때 확인한다(그 칸 하나만 `fields`에 담긴다).
+- 규칙은 DB 제약(`b-sql-db/migrations/0001_schema.up.sql`, `0004_category.up.sql`, `0009_reb.up.sql`)과 같다. DB에 넣기 전에 모두 검사하고, 틀린 칸을 모두 `fields`에 담아 400으로 돌려준다. 구분 code가 목록에 있는지와 관련 지표가 있는지만 DB에 넣을 때 확인한다(그 칸 하나만 `fields`에 담긴다).
 - 제공처에 그 코드가 있는지는 확인하지 않는다. 다음 수집 결과가 API 관리(5.9)에 보인다.
 - 순서(`order`)는 맨 뒤다. 지표, 화면 설정, 관련 지표는 한 transaction으로 넣는다.
 - 성공 201: 추가한 지표(5.4의 지표 하나).
@@ -486,7 +486,8 @@ GET /api/admin/sources
   "sources": [
     { "code": "data-go-kr", "name": "공공데이터포털", "key_set": true, "last_collected_at": null, "status": "unchecked" },
     { "code": "ecos", "name": "ECOS", "key_set": true, "last_collected_at": "2026-10-25T06:00:03+09:00", "status": "connected" },
-    { "code": "kosis", "name": "KOSIS", "key_set": false, "last_collected_at": "2026-10-25T06:00:05+09:00", "status": "no_key" }
+    { "code": "kosis", "name": "KOSIS", "key_set": false, "last_collected_at": "2026-10-25T06:00:05+09:00", "status": "no_key" },
+    { "code": "reb", "name": "한국부동산원", "key_set": true, "last_collected_at": "2026-10-25T06:00:09+09:00", "status": "connected" }
   ]
 }
 ```

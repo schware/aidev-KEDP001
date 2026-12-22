@@ -1,6 +1,6 @@
 //! 제공처 응답 읽기. b-proto/README.md의 "결과 ProcessStatus" 표를 따른다.
 //!
-//! 1. 본문이 JSON이면 제공처마다 읽는다(ecos, kosis, data_go_kr 모듈).
+//! 1. 본문이 JSON이면 제공처마다 읽는다(ecos, kosis, data_go_kr, reb 모듈).
 //! 2. 제공처 오류 코드가 있으면 HTTP 상태와 상관없이 그 코드로 NO_DATA 또는 ERROR다.
 //! 3. 그 밖에 HTTP 상태가 200이 아니면 ERROR(`HTTP_<상태 코드>`)다.
 //! 4. 행마다 기간을 바꾸고 값을 확인한다. 한 행이라도 읽을 수 없으면 ERROR(`INVALID_RESPONSE`)다.
@@ -11,6 +11,7 @@
 mod data_go_kr;
 mod ecos;
 mod kosis;
+mod reb;
 
 use std::collections::HashSet;
 
@@ -29,11 +30,11 @@ pub struct Indicator {
     pub source: Source,
     /// KOSIS 기관 코드(orgId)
     pub org_id: Option<String>,
-    /// ECOS 통계 코드, KOSIS tblId, 공공데이터포털 종목 코드
+    /// ECOS 통계 코드, KOSIS tblId, 공공데이터포털 종목 코드, 부동산원 STATBL_ID
     pub stat_code: String,
-    /// ECOS 항목 코드, KOSIS itmId. 공공데이터포털은 없다
+    /// ECOS 항목 코드, KOSIS itmId, 부동산원 ITM_ID. 공공데이터포털은 없다
     pub item_code: Option<String>,
-    /// 분류 코드. ECOS ITEM_CODE2…, KOSIS C1…
+    /// 분류 코드. ECOS ITEM_CODE2…, KOSIS C1…, 부동산원 CLS_ID(하나)
     pub classes: Vec<String>,
     /// 공공데이터포털에서 지표 값으로 쓰는 칸(clpr)
     pub value_field: Option<String>,
@@ -48,7 +49,7 @@ pub enum Reading {
         rows: Vec<Observation>,
         skipped_empty: i32,
         /// 가장 최근 기간 행의 단위(indicator.source_unit에 쓴다). 응답에 단위가 없거나 비었으면 None이다.
-        /// None이면 지금 값을 그대로 둔다. 공공데이터포털은 늘 None이다.
+        /// None이면 지금 값을 그대로 둔다. 공공데이터포털과 부동산원은 늘 None이다.
         unit: Option<String>,
     },
     /// 제공처가 데이터 없음으로 답했다
@@ -97,6 +98,7 @@ pub fn read(ind: &Indicator, http_status: i32, body: &[u8]) -> Reading {
             Source::Ecos => ecos::read(ind, &json),
             Source::Kosis => kosis::read(ind, &json),
             Source::DataGoKr => data_go_kr::read(ind, &json),
+            Source::Reb => reb::read(ind, &json),
         },
         Err(_) => Err("body is not JSON".to_string()),
     };
@@ -707,6 +709,108 @@ mod tests {
             unit_of(read(&ecos_base_rate(Cycle::M), 200, last_empty.as_bytes())),
             None
         );
+    }
+
+    // 한국부동산원(KEDP001-D027). 실제 응답 샘플을 받기 전이라 Issue #104에 적힌 칸으로 만든 가짜 응답이다.
+    // 값은 지어낸 것이다. 대표 샘플(samples/reb/)을 받으면 샘플로 바꾼다.
+
+    fn reb(cycle: Cycle) -> Indicator {
+        let (stat, item, cls) = match cycle {
+            Cycle::W => ("T244183132827305", "10001", "50057"),
+            _ => ("A_2024_00016", "100001", "530025"),
+        };
+        indicator(Source::Reb, stat, Some(item), &[cls], cycle)
+    }
+
+    /// (기간, 값)으로 부동산원 응답을 만든다. 값은 JSON 글 그대로다.
+    fn reb_body(ind: &Indicator, rows: &[(&str, &str)]) -> Vec<u8> {
+        let rows: Vec<String> = rows
+            .iter()
+            .map(|(period, value)| {
+                format!(
+                    r#"{{"STATBL_ID":"{}","CLS_ID":{},"ITM_ID":{},"WRTTIME_IDTFR_ID":"{period}","DTA_VAL":{value},"UI_NM":"지수"}}"#,
+                    ind.stat_code,
+                    ind.classes[0],
+                    ind.item_code.as_deref().unwrap(),
+                )
+            })
+            .collect();
+        format!(
+            r#"{{"SttsApiTblData":[{{"head":[{{"list_total_count":{}}},{{"RESULT":{{"CODE":"INFO-000","MESSAGE":"정상"}}}}]}},{{"row":[{}]}}]}}"#,
+            rows.len(),
+            rows.join(",")
+        )
+        .into_bytes()
+    }
+
+    #[test]
+    fn reb_week_and_month() {
+        // 연말·연초를 지나는 주간. null인 행은 건너뛴다. 값은 응답에 적힌 글자 그대로 둔다.
+        let ind = reb(Cycle::W);
+        let body = reb_body(
+            &ind,
+            &[
+                ("202452", "99.10"),
+                ("202501", "null"),
+                ("202502", "100.123456789012345678"),
+            ],
+        );
+        let reading = read(&ind, 200, &body);
+        assert_eq!(unit_of(read(&ind, 200, &body)), None);
+        let (rows, skipped) = success(reading);
+        assert_eq!(skipped, 1);
+        check_rows(
+            &rows,
+            2,
+            (ymd(2024, 12, 23), "202452", "99.10"),
+            (ymd(2025, 1, 6), "202502", "100.123456789012345678"),
+        );
+
+        let ind = reb(Cycle::M);
+        let body = reb_body(&ind, &[("202610", "100"), ("202611", "100.5")]);
+        let (rows, _) = success(read(&ind, 200, &body));
+        check_rows(
+            &rows,
+            2,
+            (ymd(2026, 10, 1), "202610", "100"),
+            (ymd(2026, 11, 1), "202611", "100.5"),
+        );
+        // 코드가 문자열로 와도 읽는다.
+        let text = String::from_utf8(body)
+            .unwrap()
+            .replace(r#""CLS_ID":530025"#, r#""CLS_ID":"530025""#);
+        assert_eq!(success(read(&ind, 200, text.as_bytes())).0.len(), 2);
+    }
+
+    #[test]
+    fn reb_errors_and_no_data() {
+        let ind = reb(Cycle::W);
+        for shape in [
+            r#"{"RESULT":{"CODE":"@","MESSAGE":"m"}}"#,
+            r#"{"SttsApiTblData":[{"head":[{"list_total_count":0},{"RESULT":{"CODE":"@","MESSAGE":"m"}}]}]}"#,
+        ] {
+            let got = read(&ind, 200, shape.replace('@', "ERROR-290").as_bytes());
+            assert_eq!(error_code(got), "ERROR-290");
+            let got = read(&ind, 200, shape.replace('@', "INFO-200").as_bytes());
+            assert!(matches!(got, Reading::NoData { code, .. } if code == "INFO-200"));
+        }
+    }
+
+    #[test]
+    fn reb_rejects_other_series() {
+        let ind = reb(Cycle::W);
+        let body = String::from_utf8(reb_body(&ind, &[("202649", "100.1")])).unwrap();
+        for (from, to) in [
+            (r#""CLS_ID":50057"#, r#""CLS_ID":50068"#),
+            (r#""ITM_ID":10001"#, r#""ITM_ID":10002"#),
+            ("T244183132827305", "T247713133046872"),
+            (r#""UI_NM""#, r#""DTACYCLE_CD":"MM","UI_NM""#),
+        ] {
+            assert!(body.contains(from));
+            let got = read(&ind, 200, body.replace(from, to).as_bytes());
+            assert_eq!(error_code(got), INVALID_RESPONSE, "{to}");
+        }
+        assert_eq!(error_code(read(&ind, 200, b"{}")), INVALID_RESPONSE);
     }
 
     // 아래는 samples/repository/(조사 샘플, git 제외)의 파일로 기간 형식을 확인한다(설계서 5.1 근거 파일).

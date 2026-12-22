@@ -20,8 +20,8 @@ var (
 	// 수집 시각 HH:MM(00:00~23:59)
 	clockPattern = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 
-	sources = []string{"ecos", "kosis", "data-go-kr"}
-	cycles  = []string{"D", "M", "Q", "A"}
+	sources = []string{"ecos", "kosis", "data-go-kr", "reb"}
+	cycles  = []string{"D", "W", "M", "Q", "A"}
 )
 
 const (
@@ -99,7 +99,7 @@ func checkCycle(e fieldErrors, cycle *string) {
 	case cycle == nil:
 		e["cycle"] = "required"
 	case !slices.Contains(cycles, *cycle):
-		e["cycle"] = "must be one of D, M, Q, A"
+		e["cycle"] = "must be one of D, W, M, Q, A"
 	}
 }
 
@@ -136,14 +136,14 @@ func (q addRequest) validate() (store.NewIndicator, fieldErrors) {
 	case q.Source == nil:
 		e["source"] = "required"
 	case !slices.Contains(sources, src):
-		e["source"] = "must be one of ecos, kosis, data-go-kr"
+		e["source"] = "must be one of ecos, kosis, data-go-kr, reb"
 	}
 	if text(q.StatCode) == "" {
 		e["stat_code"] = "required"
 	}
 	checkCycle(e, q.Cycle)
 	itemCode, orgID, valueField := text(q.ItemCode), text(q.OrgID), text(q.ValueField)
-	// indicator_ecos_check, indicator_kosis_check, indicator_data_go_kr_check
+	// indicator_ecos_check, indicator_kosis_check, indicator_data_go_kr_check, indicator_reb_check
 	switch src {
 	case "ecos":
 		if itemCode == "" {
@@ -162,6 +162,13 @@ func (q addRequest) validate() (store.NewIndicator, fieldErrors) {
 		}
 		if valueField == "" {
 			e["value_field"] = "required for data-go-kr"
+		}
+	case "reb":
+		if itemCode == "" {
+			e["item_code"] = "required for reb"
+		}
+		if len(q.Classes) != 1 {
+			e["classes"] = "must have one code (CLS_ID) for reb"
 		}
 	}
 	classes := make([]string, 0, len(q.Classes))

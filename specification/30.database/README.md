@@ -110,13 +110,13 @@
 
 # 4. 테이블
 
-정의는 `b-sql-db/migrations/0001_schema.up.sql`(방문자 수는 `0003_visits.up.sql`, 지표 구분은 `0004_category.up.sql`, 응답 단위는 `0008_rust_source_unit.up.sql`)이 기준이다. 아래는 칼럼의 뜻과 규칙만 적는다.
+정의는 `b-sql-db/migrations/0001_schema.up.sql`(방문자 수는 `0003_visits.up.sql`, 지표 구분은 `0004_category.up.sql`, 응답 단위는 `0008_rust_source_unit.up.sql`, 한국부동산원과 주간 주기는 `0009_reb.up.sql`)이 기준이다. 아래는 칼럼의 뜻과 규칙만 적는다.
 
 | 테이블 | 역할 | 주요 칼럼 |
 | --- | --- | --- |
-| `source` | 제공처 목록 | `code`(`ecos`, `kosis`, `data-go-kr`), `name`. migration이 세 행을 넣는다 |
+| `source` | 제공처 목록 | `code`(`ecos`, `kosis`, `data-go-kr`, `reb`), `name`. migration이 네 행을 넣는다 |
 | `category` | 지표 구분 (4.3) | `code`(기본 키, 예: `money`), `name`(화면 이름), `sort_order`(화면에서 구분을 놓는 순서). migration이 9행을 넣는다 |
-| `indicator` | 지표 정의. `indicators.yaml`을 대신한다 | `id`(예: `ecos-base-rate`, 화면 주소 `/indicator/{id}`에도 사용. 소문자·숫자·`-`만), `name`, `category_code`(구분, 꼭 있음, 4.3), `source_code`, `org_id`(KOSIS), `stat_code`, `item_code`(공공데이터포털은 비움), `classes`(text 배열, KOSIS objL1…), `value_field`(공공데이터포털 값 항목, `clpr`), `cycle`(D/M/Q/A), `unit`(관리자 단위), `source_unit`(응답 단위), `created_at`, `updated_at` |
+| `indicator` | 지표 정의. `indicators.yaml`을 대신한다 | `id`(예: `ecos-base-rate`, 화면 주소 `/indicator/{id}`에도 사용. 소문자·숫자·`-`만), `name`, `category_code`(구분, 꼭 있음, 4.3), `source_code`, `org_id`(KOSIS), `stat_code`, `item_code`(공공데이터포털은 비움), `classes`(text 배열, KOSIS objL1…, 부동산원 `CLS_ID` 하나), `value_field`(공공데이터포털 값 항목, `clpr`), `cycle`(D/W/M/Q/A), `unit`(관리자 단위), `source_unit`(응답 단위), `created_at`, `updated_at` |
 | `indicator_display` | 화면 설정 (Dashboard 관리) | `indicator_id`, `is_visible`(기본 꺼짐), `sort_order`, `chart_period`(interval, 예: `10 years`), `number_format`(jsonb), `date_format`, `notice`(안내 문구, 없으면 비움) |
 | `indicator_relation` | 관련 지표 | `indicator_id`, `related_indicator_id`, `sort_order`. 자기 자신은 넣지 못한다 |
 | `app_setting` | 전체 설정 | `key`, `value`, `updated_at`. migration이 `collect_time` = `06:00`(Asia/Seoul, KEDP001-D019), `visit_total_base` = `0`(전체 방문자 수의 시작값, 0003)을 넣는다 |
@@ -131,7 +131,7 @@
 - 마지막 수집 일시는 `collection_run`에서 구한다. 따로 칼럼을 두지 않는다.
 - 시각 칼럼은 timestamptz로 두고, 화면 표시는 Asia/Seoul로 한다.
 - `observation`에 `cycle`을 넣은 이유: 관리자가 지표의 수집 주기를 바꿀 수 있고, 이전 주기 값은 남긴다(결정 11).
-- `indicator`는 제공처마다 꼭 필요한 칸을 검사한다: ECOS는 `item_code`, KOSIS는 `org_id`와 `item_code`, 공공데이터포털은 `value_field`가 있어야 하고 `item_code`는 비어야 한다.
+- `indicator`는 제공처마다 꼭 필요한 칸을 검사한다: ECOS는 `item_code`, KOSIS는 `org_id`와 `item_code`, 공공데이터포털은 `value_field`가 있어야 하고 `item_code`는 비어야 한다. 부동산원은 `item_code`가 있고 `classes`가 하나여야 한다.
 - `collection_run.status`의 `running`은 수집을 시작했고 아직 끝나지 않은 상태다. `running`일 때만 `finished_at`이 비어 있다.
 - 지표를 지울 때: 관측값이 있으면 지울 수 없다. 화면 설정과 관련 지표는 함께 지워지고, 수집 기록의 `indicator_id`는 비워진다.
 - `number_format`의 내용(자릿수, 소수점)은 화면 작업에서 정한다.
@@ -188,8 +188,16 @@
 | Q | `2025Q1`, `2025Q2`, `2025Q3` | `202401`, `202402` (끝 두 자리가 분기) | 해당 없음 | 분기 첫날 (`2025Q2` → `2025-04-01`, KOSIS `202402` → `2024-04-01`) |
 | A | `2023` | `2015` | 해당 없음 | 1월 1일 (`2023-01-01`) |
 
+한국부동산원(KEDP001-D027)은 W와 M만 쓴다.
+
+| 주기 | 부동산원 | `period_start` |
+| --- | --- | --- |
+| W | `202649` (ISO 연도와 주 번호) | 그 주 월요일 (`2026-11-30`). 연말·연초는 달력 연도와 다를 수 있다(`202501` → `2024-12-30`) |
+| M | `202611` | 그 달 1일 (`2026-11-01`) |
+
 근거 파일:
 
+- 부동산원 W, M: 2026-12-23에 확인한 응답(Issue #104). 대표 샘플은 아직 없다(`samples/reb/README.md`)
 - ECOS D: `samples/repository/16-period/ecos/722Y001-0101000-D-20261001-20261023.json` (`TIME` `20261001`~`20261023`)
 - ECOS M: `samples/ecos/722Y001-0101000-M-202401-202609.json`
 - ECOS Q: `samples/repository/16-period/ecos/722Y001-0101000-Q-2025Q1-2025Q3.json` (`TIME` `2025Q1`~`2025Q3`)
@@ -203,6 +211,7 @@
 
 - 기간 시작일(date), 주기, 응답 원문을 함께 저장한다(결정 2).
 - 연 주기 코드는 `A`다. KOSIS 요청 값 `Y`는 요청할 때만 쓴다(결정 3).
+- 부동산원은 W와 M이 둘 다 6자리다. 지표 주기를 함께 보고 바꾼다.
 - KOSIS는 M과 Q가 둘 다 6자리다. 원문만으로는 구분할 수 없으므로 주기(응답 `PRD_SE`)를 함께 보고 바꾼다.
 - KOSIS 분기 `202402`가 2분기라는 것은 값으로 확인했다. 분기 값 `63.3`은 월 샘플의 2024년 4~6월 평균(`63.0`, `63.5`, `63.5` → 63.33)과 같고, 2월 값 `61.6`과 다르다.
 - 요청 값도 응답과 같은 형식이다. ECOS 분기는 `2025Q1`, KOSIS 분기는 `startPrdDe=202401`로 요청했다(샘플 옆 `*.request.json`).
@@ -221,6 +230,7 @@
 
 - 결정: B. 값이 실제로 달라졌을 때만 이력에 남긴다.
 - 이력은 `observation`의 트리거(`observation_keep_history`)가 남긴다. Rust는 `observation`만 덮어쓴다(`INSERT … ON CONFLICT … DO UPDATE`).
+- 부동산원은 수집할 때마다 차트 기간 전체를 다시 받는다. 지수의 기준 시점이 바뀌면 차트 기간의 값이 모두 덮어써지고, 이전 값이 그만큼 이력에 남는다(KEDP001-D027).
 - 값은 숫자로 비교한다. `3.5`를 `3.50`으로 다시 쓰면 이력이 남지 않는다.
 
 ## 5.3 원본 응답 보관 (결정 5, 6, 13)
@@ -252,7 +262,7 @@
 
 - 결측은 관측값으로 저장하지 않는다. 원본 응답에는 남는다.
 - `observation.value`는 numeric이고 비울 수 없다. 비었거나 숫자로 바꿀 수 없는 값은 들어갈 수 없다.
-- 결측이 어떤 표기(`""`, `"-"`, null 등)로 오는지는 아직 샘플로 보지 못했다.
+- 부동산원은 결측이 `null`로 온다(Issue #104). 다른 제공처의 표기(`""`, `"-"`, null 등)는 아직 샘플로 보지 못했다.
 
 ---
 
@@ -271,7 +281,7 @@
 | 9 | 화면 단위 | 응답 단위와 관리자 단위를 둘 다 저장하고 관리자 값을 우선한다 |
 | 10 | 값 저장 형식 | numeric과 응답 원문 문자열을 함께 저장한다 |
 | 11 | 관리자가 주기를 바꿨을 때 | 이전 주기 값은 남긴다. 관측값에 주기를 함께 저장한다 |
-| 12 | 처음 수집할 과거 범위 | 지표의 차트 기간만큼 (`indicator_display.chart_period`) |
+| 12 | 처음 수집할 과거 범위 | 지표의 차트 기간만큼 (`indicator_display.chart_period`). 부동산원은 매번 이 범위다(KEDP001-D027) |
 | 13 | 오류·데이터 없음 응답 | 수집 기록과 원본 응답을 모두 저장한다 (5.3) |
 | 14 | DB 접속 계정 | Go와 Rust를 나눈다. 비밀번호는 저장소에 쓰지 않는다 (4.1) |
 | 15 | 빈 값(결측) | 관측값으로 저장하지 않는다. 원본 응답에는 남는다 (5.5) |

@@ -1,8 +1,11 @@
--- admin_test.go의 시험 데이터. 0001~0004 migration을 적용한 시험 DB(kedp_admin_check)에 superuser로 넣는다.
+-- admin_test.go의 시험 데이터. 0001~0004, 0009 migration을 적용한 시험 DB(kedp_admin_check)에 superuser로 넣는다.
 -- 시험이 값을 바꾸므로 시험마다 DB를 새로 만든다(b-go-end/README.md). kedp DB에는 넣지 않는다.
 
 \set ON_ERROR_STOP on
 BEGIN;
+
+-- 0009가 넣은 부동산원 지표는 이 시험의 목록에 나오지 않게 지운다(제공처와 주기 W는 남는다).
+DELETE FROM indicator WHERE source_code = 'reb';
 
 INSERT INTO indicator (id, name, source_code, stat_code, item_code, org_id, classes, value_field, cycle, unit, source_unit, category_code) VALUES
     ('a-rate', '금리', 'ecos', '722Y001', '0101000', NULL, '{}', NULL, 'M', '%', '연%', 'money'),

@@ -17,12 +17,12 @@ import (
 
 // Request는 요청 하나다. 명령 인자나 목록 파일에서 받은 값을 그대로 제공처에 넣는다(indicators.yaml을 거치지 않는다).
 type Request struct {
-	Source string `yaml:"source"` // ecos | kosis | data-go-kr
+	Source string `yaml:"source"` // ecos | kosis | data-go-kr | reb
 	// API는 제공처 안의 요청 종류다. 비우면 제공처의 통계 자료 요청이다.
 	API      string   `yaml:"api"`
-	Stat     string   `yaml:"stat"`      // ECOS 통계 코드, KOSIS tblId, 공공데이터포털 종목 코드
-	Item     string   `yaml:"item"`      // ECOS ITEM_CODE1, KOSIS itmId
-	Classes  []string `yaml:"classes"`   // KOSIS objL1, objL2…, ECOS ITEM_CODE2, ITEM_CODE3…
+	Stat     string   `yaml:"stat"`      // ECOS 통계 코드, KOSIS tblId, 공공데이터포털 종목 코드, 부동산원 STATBL_ID
+	Item     string   `yaml:"item"`      // ECOS ITEM_CODE1, KOSIS itmId, 부동산원 ITM_ID
+	Classes  []string `yaml:"classes"`   // KOSIS objL1, objL2…, ECOS ITEM_CODE2, ITEM_CODE3…, 부동산원 CLS_ID(하나)
 	Cycle    string   `yaml:"cycle"`     // 제공처 요청에 넣는 주기 값 그대로
 	Start    string   `yaml:"start"`     // 조회 시작 기간
 	End      string   `yaml:"end"`       // 조회 끝 기간
@@ -38,6 +38,7 @@ const (
 	apiData   = "data"   // KOSIS statisticsParameterData
 	apiMeta   = "meta"   // KOSIS getMeta
 	apiPrice  = "price"  // 공공데이터포털 getETFPriceInfo_V2
+	apiTable  = "table"  // 부동산원 SttsApiTblData
 )
 
 // apis는 제공처마다 받는 요청 종류다. 첫째가 기본값이다.
@@ -45,13 +46,14 @@ var apis = map[string][]string{
 	"ecos":       {apiSearch, apiItems},
 	"kosis":      {apiData, apiMeta},
 	"data-go-kr": {apiPrice},
+	"reb":        {apiTable},
 }
 
 // normalize는 기본값을 채우고 요청 종류마다 꼭 필요한 값이 있는지 확인한다.
 func (r *Request) normalize() error {
 	kinds, ok := apis[r.Source]
 	if !ok {
-		return fmt.Errorf("source %q: want ecos, kosis or data-go-kr", r.Source)
+		return fmt.Errorf("source %q: want ecos, kosis, data-go-kr or reb", r.Source)
 	}
 	if r.API == "" {
 		r.API = kinds[0]
@@ -71,8 +73,11 @@ func (r *Request) normalize() error {
 
 	need := map[string]string{"stat": r.Stat}
 	switch r.API {
-	case apiSearch, apiData:
+	case apiSearch, apiData, apiTable:
 		need["item"], need["cycle"], need["start"], need["end"] = r.Item, r.Cycle, r.Start, r.End
+		if r.API == apiTable && len(r.Classes) != 1 {
+			return fmt.Errorf("reb: classes: want one CLS_ID, got %d", len(r.Classes))
+		}
 	case apiMeta:
 		need["meta_type"] = r.MetaType
 	case apiPrice:

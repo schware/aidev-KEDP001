@@ -238,6 +238,7 @@ func TestSourceRuns(t *testing.T) {
 		{Code: "data-go-kr", Name: "공공데이터포털"},
 		{Code: "ecos", Name: "ECOS", Status: "error", FinishedAt: ptr(time.Date(2026, 10, 24, 21, 0, 1, 0, time.UTC))},
 		{Code: "kosis", Name: "KOSIS", Status: "no_data", FinishedAt: ptr(time.Date(2026, 10, 24, 21, 0, 5, 0, time.UTC))},
+		{Code: "reb", Name: "한국부동산원"},
 	}
 	for i := range got {
 		if got[i].FinishedAt != nil {

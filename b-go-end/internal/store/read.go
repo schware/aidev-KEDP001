@@ -44,7 +44,7 @@ const decimalsExpr = `CASE WHEN jsonb_typeof(d.number_format->'decimals') = 'num
 		       THEN (d.number_format->>'decimals')::numeric::int END`
 
 // latestJoin은 지표 i의 마지막 관측값 o(value numeric, period_start)와 그 직전 값 p다.
-// p는 M, Q, A면 o의 바로 앞 기간(1개월, 3개월, 1년 전) 관측값이고, 그 기간 값이 없으면 없다(NULL).
+// p는 W, M, Q, A면 o의 바로 앞 기간(7일, 1개월, 3개월, 1년 전) 관측값이고, 그 기간 값이 없으면 없다(NULL).
 // D면 o 바로 앞의 관측값이다(주말·휴일은 관측값이 없으므로 건너뛴다). 관측값이 하나뿐이면 없다.
 const latestJoin = `
 	LEFT JOIN LATERAL (
@@ -61,6 +61,7 @@ const latestJoin = `
 		  AND CASE i.cycle
 		        WHEN 'D' THEN p.period_start < o.period_start
 		        ELSE p.period_start = (o.period_start - CASE i.cycle
+		                                 WHEN 'W' THEN interval '7 days'
 		                                 WHEN 'M' THEN interval '1 month'
 		                                 WHEN 'Q' THEN interval '3 months'
 		                                 ELSE interval '1 year' END)::date

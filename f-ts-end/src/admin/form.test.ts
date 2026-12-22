@@ -22,6 +22,7 @@ describe('sourceFields', () => {
     expect(fieldsOf('ecos')).toEqual(['stat_code', 'item_code'])
     expect(fieldsOf('kosis')).toEqual(['org_id', 'stat_code', 'item_code', 'classes'])
     expect(fieldsOf('data-go-kr')).toEqual(['stat_code', 'value_field'])
+    expect(fieldsOf('reb')).toEqual(['stat_code', 'item_code', 'classes'])
   })
 })
 
@@ -42,6 +43,13 @@ describe('validateAdd 제공처별 칸', () => {
     expect(
       validateAdd({ ...base, source: 'kosis', org_id: 'O', stat_code: 'S', item_code: 'I', classes: '' }, []),
     ).toEqual({})
+  })
+
+  it('한국부동산원: 통계표, 항목 코드, 지역 코드 하나가 꼭 있어야 한다', () => {
+    const ok: AddForm = { ...base, source: 'reb', stat_code: 'S', item_code: 'I', classes: '50001' }
+    expect(validateAdd(ok, [])).toEqual({})
+    expect(Object.keys(validateAdd({ ...base, source: 'reb' }, [])).sort()).toEqual(['classes', 'item_code', 'stat_code'])
+    expect(validateAdd({ ...ok, classes: '50001, 50008' }, []).classes).toBeDefined()
   })
 
   it('공공데이터포털: 종목 코드와 value_field. 항목 코드는 검사하지 않는다', () => {

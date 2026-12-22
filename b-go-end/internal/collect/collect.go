@@ -280,9 +280,10 @@ func GRPCError(err error) error {
 // Range는 수집 범위를 제공처 요청 형식으로 돌려준다.
 // 관측값이 있으면 마지막 관측값의 기간부터, 없으면 오늘에서 차트 기간을 뺀 날부터(KEDP001-D022 12) 오늘까지다.
 // 마지막 기간을 다시 받는 것은 값이 고쳐졌을 수 있어서다(KEDP001-D022 4).
+// source.FullRefetch 제공처(부동산원)는 관측값이 있어도 늘 차트 기간 전체다(KEDP001-D027 결론 4).
 func Range(src source.Source, t store.Target, today time.Time) (start, end string, err error) {
 	from := t.LastPeriod
-	if from == nil {
+	if _, full := src.(source.FullRefetch); full || from == nil {
 		from = t.FirstStart
 	}
 	if from == nil {
