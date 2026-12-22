@@ -115,7 +115,7 @@ go run ./cmd/server -once    # 지금 한 번 수집하고 끝낸다(trigger = m
 
 | 주소 | 하는 일 |
 | --- | --- |
-| `GET /api/indicators` | 메인 화면 카드 목록 |
+| `GET /api/indicators` | 지표 카드 목록(메인, 항목 화면) |
 | `GET /api/indicators/{id}` | 지표 상세 |
 
 - `cmd/server`(`-once` 없이)가 수집과 함께 연다. API 주소를 열지 못하면(이미 쓰는 포트 등) 시작하지 않는다. API가 멈추면 수집도 멈춘다.

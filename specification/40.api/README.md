@@ -66,14 +66,14 @@ server: { proxy: { '/api': { target: 'http://127.0.0.1:8080', xfwd: true } } }
 
 ---
 
-# 2. 메인 화면 카드 목록
+# 2. 지표 카드 목록 (메인, 항목 화면)
 
 ```text
 GET /api/indicators
 ```
 
 - 노출(`indicator_display.is_visible`)된 지표만 돌려준다. 화면 설정이 없는 지표도 나오지 않는다.
-- 순서는 구분 순서(`category.sort_order`)가 먼저이고, 같은 구분 안에서는 `sort_order`, 같으면 `id` 순서다. 화면은 받은 순서대로 구분을 묶고 카드를 놓는다.
+- 순서는 구분 순서(`category.sort_order`)가 먼저이고, 같은 구분 안에서는 `sort_order`, 같으면 `id` 순서다. 메인 화면의 버튼과 항목 화면의 카드는 모두 이 응답을 나눠 쓰고, 받은 순서를 바꾸지 않는다(`specification/50.web/README.md` 2장).
 - `latest`는 마지막 관측값이다. 아직 수집한 값이 없으면 `null`이다.
 - `previous`는 `latest`의 직전 값, `change`는 `latest.value - previous.value`다. 고르는 법은 2.1에 있다.
 
@@ -341,8 +341,8 @@ GET /api/admin/indicators
 | `cycle` | 문자열 | 주기 `D`, `W`, `M`, `Q`, `A` |
 | `unit` | 문자열 또는 `null` | 관리자가 넣은 단위. 있으면 응답 단위보다 먼저 쓴다(1.2) |
 | `source_unit` | 문자열 또는 `null` | 응답에 있는 단위(읽기만) |
-| `visible` | 참/거짓 | 메인 화면 노출 |
-| `order` | 숫자 또는 `null` | 메인 화면 순서. 작은 것이 앞이다. 화면 설정이 없으면 `null` |
+| `visible` | 참/거짓 | 사용자 화면(메인 버튼의 개수와 값, 항목 화면의 카드) 노출 |
+| `order` | 숫자 또는 `null` | 항목 화면의 카드 순서. 작은 것이 앞이다. 화면 설정이 없으면 `null` |
 | `chart_period` | 문자열 또는 `null` | 차트 기간 `N years`, `N months`, `N days`(예: `1 years`도 이 형식이다). 화면 설정이 없으면 `null` |
 | `decimals` | 숫자 또는 `null` | 소수 자릿수 0~4. 없으면 받은 값 그대로 보인다 |
 | `notice` | 문자열 또는 `null` | 상세 화면 맨 위 안내 문구 |
@@ -738,9 +738,9 @@ POST /api/events
 
 | `event` | 칸(모두 꼭 있어야 한다) | level | 언제 |
 | --- | --- | --- | --- |
-| `ui.page_view` | `page` | INFO | 화면 열림(메인, 상세, 관리자 각 화면) |
-| `ui.card_open` | `indicator` | INFO | 메인에서 카드를 눌러 상세로 이동 |
-| `ui.related_open` | `indicator`, `from` | INFO | 상세 화면(`from` 지표)에서 관련 지표(`indicator`)를 누름 |
+| `ui.page_view` | `page` | INFO | 화면 열림(메인, 항목, 상세, 관리자 각 화면) |
+| `ui.card_open` | `indicator` | INFO | 항목 화면에서 카드를 눌러 상세로 이동 |
+| `ui.related_open` | `indicator`, `from` | INFO | 상세 화면(`from` 지표)에서 관련 지표나 [주간] [월간](`indicator`)을 누름 |
 | `ui.admin_action` | `action` | INFO | 관리자 화면의 버튼을 누름 |
 | `ui.error` | `path`, `status` | WARN | 화면에서 API 호출이 실패함 |
 

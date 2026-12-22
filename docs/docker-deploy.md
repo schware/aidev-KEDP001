@@ -7,6 +7,7 @@
 이 문서 하나로 **image 만들기부터 실행 서버 배포, 백업, 다음 배포까지** 따라 할 수 있다. 단계마다 "왜 하는지"를 먼저 쓰고 명령을 쓴다.
 
 - 서버 이름: **dell-debian** = 개발 서버, **macpro-debian** = 실행 서버
+- 2026-12 기준 실행 서버는 **lenovo-debian**이다. 이 문서의 `macpro-debian`은 "실행 서버"로 읽고, 명령에는 지금 서버의 Host 이름을 넣는다. 새 버전을 올리는 짧은 순서는 `deploy/README.md` 7장이다.
 - `macpro-debian`은 dell-debian `~/.ssh/config`의 Host 이름이다. 실제 주소는 이 문서에 쓰지 않는다.
 - `<꺾쇠>`는 그 자리에 실제 값을 넣으라는 뜻이다. 꺾쇠는 쓰지 않는다. 예: `<tag>` → `17a8351`
 - 실제 주소, 계정, 비밀번호, 키는 이 문서에 쓰지 않는다.
@@ -425,7 +426,7 @@ dell-debian의 개발용 Go 서버를 다시 켜면 dell-debian DB에도 수집�
 # backup: /srv/projects/kedp-backup/kedp-20261031.dump (… bytes)
 ```
 
-**crontab**은 정해진 시각에 명령을 자동으로 실행해 주는 Linux 예약표다. 매일 03:00에 돌게 등록한다(사람이 안 쓰는 시각, 수집 06:00 전).
+**crontab**은 정해진 시각에 명령을 자동으로 실행해 주는 Linux 예약표다. 매일 03:00에 돌게 등록한다(사람이 안 쓰는 시각, 수집 시각 전. 수집 시각은 관리자 화면에서 정하고 기본은 06:00이다).
 
 ```bash
 crontab -e
@@ -532,7 +533,7 @@ docker compose ps && docker compose logs --tail 20 go
 ```
 
 - package가 공개(Public)라서 `docker login` 없이 받는다. macpro-debian에 token을 두지 않는다.
-- `pull`이 `denied`나 `not found`이면: package가 아직 공개가 아니거나, 그 tag가 GHCR에 없다(5개 보관에서 지워졌거나 workflow가 실패).
+- `pull`이 `denied`나 `not found`이면: package가 아직 공개가 아니거나, 그 tag가 GHCR에 없다(build가 아직 끝나지 않았거나, 5개 보관에서 지워졌거나, workflow가 실패).
 - **되돌리기:** `KEDP_IMAGE_TAG`만 이전 tag로 바꾸고 `docker compose pull` → `up -d`. GHCR에 남은 최근 5개 안에서 되돌린다.
 - **A로 돌아가기:** `KEDP_IMAGE_PREFIX=`로 비우고 A 순서대로 한다.
 - **macpro-debian의 B image도 GHCR와 같은 5개 tag만 남긴다.** 배포한 뒤 GHCR에 없는 tag는 지운다.
@@ -602,7 +603,7 @@ docker compose up -d
 
 ### DB 구조가 바뀌는 배포 (migration)
 
-`b-sql-db/migrations/`에 새 파일이 생긴 배포다. migration 파일은 image에 들어 있지 않으므로 따로 보내 적용한다. **적용 전에 백업한다.**
+`b-sql-db/migrations/`에 새 파일이 생긴 배포다. migration 파일은 image에 들어 있지 않으므로 따로 보내 적용한다. **적용 전에 백업한다.** 이전 배포에서 빠진 migration이 없는지 먼저 확인한다(`deploy/README.md` 7.2).
 
 ```bash
 # dell-debian

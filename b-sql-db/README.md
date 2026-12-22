@@ -24,6 +24,7 @@ b-sql-db/
 │   ├── 0009_reb.up.sql        한국부동산원 제공처, 주간 주기 W, 지표 16개(KEDP001-D027)
 │   └── 0009_reb.down.sql      부동산원 지표, 관측값·이력, 수집 기록, 원본 응답, 제공처, 주기 W를 없앤다
 └── checks/
+    ├── applied.sql            어느 migration까지 적용했는지 보기 (읽기만 한다. 실제 DB에 써도 된다)
     └── smoke.sql              권한, 기간 검사, 이력 트리거, 원본 주소 검사 확인 (시험 DB 전용)
 ```
 
@@ -64,7 +65,13 @@ $K < b-sql-db/migrations/0008_rust_source_unit.up.sql
 $K < b-sql-db/migrations/0009_reb.up.sql
 ```
 
-이미 적용한 번호는 건너뛰고 그다음 번호부터 적용한다(예: 0003까지 적용한 DB에는 0004만). 배포 서버(macpro-debian)는 `deploy/README.md` 7장 "DB migration이 생겼을 때"를 따른다.
+이미 적용한 번호는 건너뛰고 그다음 번호부터 적용한다(예: 0003까지 적용한 DB에는 0004만). 배포 서버(lenovo-debian)는 `deploy/README.md` 7.2를 따른다.
+
+어느 번호까지 적용했는지는 `checks/applied.sql`로 본다. 읽기만 하고, `f`인 줄이 빠진 migration이다. **새 migration을 만들면 이 파일에도 한 줄을 더한다.**
+
+```sh
+$K < b-sql-db/checks/applied.sql
+```
 
 ### 0004 적용 전 확인
 

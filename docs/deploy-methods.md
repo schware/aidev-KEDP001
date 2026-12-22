@@ -2,6 +2,7 @@
 
 - 근거: KEDP001-D025
 - 자세한 명령: `docs/docker-build.md` 12장, `docs/docker-deploy.md` 7장
+- 2026-12 기준 실행 서버는 **lenovo-debian**이다. 이 문서의 `macpro-debian`은 "실행 서버"로 읽고, 명령에는 지금 서버의 Host 이름을 넣는다. 새 버전을 올리는 짧은 순서는 `deploy/README.md` 7장이다.
 
 ## 1. 한눈에 보기
 
