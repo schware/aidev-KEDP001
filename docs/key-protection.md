@@ -127,6 +127,7 @@ cat > .env.example <<'EOF'
 ECOS_API_KEY=
 KOSIS_API_KEY=
 DATA_GO_KR_API_KEY=
+REB_API_KEY=
 EOF
 ```
 
