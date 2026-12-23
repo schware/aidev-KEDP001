@@ -212,6 +212,7 @@ docker exec kedp-postgres dropdb -U sunmoon kedp_visit_check
 | `PUT /api/admin/display-order` | 노출과 순서 저장(전체 목록, 한 transaction) |
 | `GET /api/admin/collect-time`, `PUT /api/admin/collect-time` | 수집 시각 |
 | `GET /api/admin/sources` | 제공처별 키 설정 여부, 마지막 수집, 상태 |
+| `GET /api/admin/issues` | 수집에 문제가 있는 지표(마지막 수집이 오류, 관측값 없음) |
 | `GET /api/admin/visits`, `PUT /api/admin/visits/base`, `POST /api/admin/visits/reset` | 방문자 수 관리(위 "방문자 수 API") |
 
 - 허용 IP(`KEDP_ADMIN_ALLOW_IPS`)가 아니면 403, 로그인하지 않았으면 401이다(KEDP001-D018).

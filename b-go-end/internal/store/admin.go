@@ -364,6 +364,59 @@ func (s *Store) SourceRuns(ctx context.Context) ([]SourceRun, error) {
 	return list, nil
 }
 
+// Issue는 수집에 문제가 있는 지표 하나다(Issue #115). Failed와 NoValue 중 하나 이상이 참이다.
+type Issue struct {
+	ID, Name, Source, SourceName string
+	// Failed는 마지막으로 끝난 수집이 error라는 뜻이다.
+	Failed bool
+	// NoValue는 관측값이 (어느 주기로도) 하나도 없다는 뜻이다.
+	NoValue bool
+	// ErrorCode는 마지막으로 끝난 수집의 error_code다. 없으면 nil이다.
+	ErrorCode *string
+	// Since는 Failed면 이어진 오류의 첫 수집, 아니면 첫 수집의 시작 시각이다. 끝난 수집이 없으면 nil이다.
+	Since *time.Time
+}
+
+// Issues는 수집에 문제가 있는 지표를 읽는다(숨긴 지표, 화면 설정이 없는 지표도). 순서는 AdminIndicators와 같다.
+// 끝나지 않은 수집(running)은 보지 않는다.
+func (s *Store) Issues(ctx context.Context) ([]Issue, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT x.id, x.name, x.source_code, x.source_name, x.failed, x.no_value, x.error_code,
+		       (SELECT min(r.started_at)
+		        FROM collection_run r
+		        WHERE r.indicator_id = x.id AND r.finished_at IS NOT NULL
+		          AND (NOT x.failed OR NOT EXISTS (
+		                SELECT 1 FROM collection_run ok
+		                WHERE ok.indicator_id = x.id AND ok.status IN ('success', 'no_data')
+		                  AND (ok.finished_at, ok.id) >= (r.finished_at, r.id))))
+		FROM (
+			SELECT i.id, i.name, i.source_code, src.name AS source_name, d.sort_order,
+			       coalesce(last.status = 'error', false) AS failed,
+			       NOT EXISTS (SELECT 1 FROM observation o WHERE o.indicator_id = i.id) AS no_value,
+			       last.error_code
+			FROM indicator i
+			JOIN source src ON src.code = i.source_code
+			LEFT JOIN indicator_display d ON d.indicator_id = i.id
+			LEFT JOIN LATERAL (
+				SELECT r.status, r.error_code
+				FROM collection_run r
+				WHERE r.indicator_id = i.id AND r.finished_at IS NOT NULL
+				ORDER BY r.finished_at DESC, r.id DESC
+				LIMIT 1
+			) last ON true
+		) x
+		WHERE x.failed OR x.no_value
+		ORDER BY x.sort_order NULLS LAST, x.id`)
+	if err != nil {
+		return nil, wrap("read issues", err)
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Issue])
+	if err != nil {
+		return nil, wrap("read issues", err)
+	}
+	return list, nil
+}
+
 func isCode(err error, code string) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == code

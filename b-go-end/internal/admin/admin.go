@@ -11,6 +11,7 @@
 //	GET  /api/admin/collect-time       수집 시각
 //	PUT  /api/admin/collect-time       수집 시각 바꾸기
 //	GET  /api/admin/sources            제공처별 상태
+//	GET  /api/admin/issues             수집에 문제가 있는 지표
 //	GET  /api/admin/visits             방문자 수(오늘, 전체, 시작값, 최근 30일)
 //	PUT  /api/admin/visits/base        전체 방문자 수의 시작값 바꾸기
 //	POST /api/admin/visits/reset       일별 기록을 지우고 시작값을 0으로
@@ -46,6 +47,7 @@ type Store interface {
 	CollectTime(ctx context.Context) (string, error)
 	SetCollectTime(ctx context.Context, v string) (string, error)
 	SourceRuns(ctx context.Context) ([]store.SourceRun, error)
+	Issues(ctx context.Context) ([]store.Issue, error)
 	VisitStats(ctx context.Context, today time.Time, days int) (store.VisitStats, error)
 	SetVisitBase(ctx context.Context, base int64) (string, error)
 	ResetVisits(ctx context.Context) (store.VisitReset, error)
@@ -94,6 +96,7 @@ func Handler(c Config) http.Handler {
 	mux.HandleFunc("/api/admin/collect-time", methods(map[string]http.HandlerFunc{
 		http.MethodGet: s.auth(s.getCollectTime), http.MethodPut: s.auth(s.setCollectTime)}))
 	mux.HandleFunc("/api/admin/sources", methods(map[string]http.HandlerFunc{http.MethodGet: s.auth(s.sources)}))
+	mux.HandleFunc("/api/admin/issues", methods(map[string]http.HandlerFunc{http.MethodGet: s.auth(s.issues)}))
 	mux.HandleFunc("/api/admin/visits", methods(map[string]http.HandlerFunc{http.MethodGet: s.auth(s.getVisits)}))
 	mux.HandleFunc("/api/admin/visits/base", methods(map[string]http.HandlerFunc{http.MethodPut: s.auth(s.setVisitBase)}))
 	mux.HandleFunc("/api/admin/visits/reset", methods(map[string]http.HandlerFunc{http.MethodPost: s.auth(s.resetVisits)}))

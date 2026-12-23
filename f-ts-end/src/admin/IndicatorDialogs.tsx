@@ -425,7 +425,7 @@ function RelatedPicker({
   )
 }
 
-function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
     <div
       className="fixed inset-0 z-10 overflow-y-auto bg-slate-900/40 px-4 py-8"

@@ -108,6 +108,22 @@ export interface SourceList {
   sources: SourceInfo[]
 }
 
+/** 수집에 문제가 있는 지표 하나(5.12). failed와 no_value 중 하나 이상이 참이다. */
+export interface AdminIssue {
+  id: string
+  name: string
+  source: SourceCode
+  source_name: string
+  failed: boolean
+  no_value: boolean
+  error_code: string | null
+  since: string | null
+}
+
+export interface IssueList {
+  issues: AdminIssue[]
+}
+
 /** 하루의 방문자 수(40.api 6.4). day는 Asia/Seoul 날짜(YYYY-MM-DD)다. */
 export interface VisitDay {
   day: string
@@ -131,6 +147,7 @@ export const displayOrderPath = `${base}/display-order`
 export const categoriesPath = `${base}/categories`
 export const collectTimePath = `${base}/collect-time`
 export const sourcesPath = `${base}/sources`
+export const issuesPath = `${base}/issues`
 export const visitsPath = `${base}/visits`
 export const visitBasePath = `${base}/visits/base`
 export const visitResetPath = `${base}/visits/reset`

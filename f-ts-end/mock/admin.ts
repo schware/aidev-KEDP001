@@ -1,9 +1,10 @@
 // npm run dev:mock에서만 쓰는 가짜 관리자 API. 주소, 상태, 응답은 specification/40.api/README.md 5장과 같다.
 // 계정과 비밀번호는 확인하지 않는다: 둘 다 넣으면 로그인된다. 계정이 `fail`이면 로그인 실패(401)다.
+// MOCK_ISSUES=none으로 띄우면 수집 이슈가 없다.
 // MOCK_ADMIN=forbidden으로 띄우면 모든 관리자 API가 403(허용 IP 아님)이다.
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { AdminIndicator, SourceInfo } from '../src/admin/api.ts'
+import type { AdminIndicator, AdminIssue, SourceInfo } from '../src/admin/api.ts'
 import { categories, fakes, sorted, type Fake } from './data.ts'
 import { adminVisits, resetVisits, setVisitBase } from './visits.ts'
 
@@ -19,6 +20,12 @@ const sources: SourceInfo[] = [
   { code: 'ecos', name: 'ECOS', key_set: true, last_collected_at: '2026-10-25T06:00:03+09:00', status: 'connected' },
   { code: 'kosis', name: 'KOSIS', key_set: false, last_collected_at: '2026-10-25T06:00:05+09:00', status: 'no_key' },
   { code: 'reb', name: '한국부동산원', key_set: true, last_collected_at: '2026-10-25T06:00:09+09:00', status: 'connected' },
+]
+
+// 40.api 5.12 응답 예시
+const issues: AdminIssue[] = [
+  { id: 'ecos-base-rate', name: '한국은행 기준금리', source: 'ecos', source_name: 'ECOS', failed: true, no_value: false, error_code: 'INFO-100', since: '2026-10-24T06:00:01+09:00' },
+  { id: 'data-go-kr-kodex-200', name: 'KODEX 200', source: 'data-go-kr', source_name: '공공데이터포털', failed: false, no_value: true, error_code: null, since: null },
 ]
 
 function toAdmin(f: Fake): AdminIndicator {
@@ -278,6 +285,10 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, pat
   if (route === '/sources') {
     if (method !== 'GET') return notAllowed('GET')
     return send(res, 200, { sources })
+  }
+  if (route === '/issues') {
+    if (method !== 'GET') return notAllowed('GET')
+    return send(res, 200, { issues: process.env.MOCK_ISSUES === 'none' ? [] : issues })
   }
   if (route === '/visits') {
     if (method !== 'GET') return notAllowed('GET')

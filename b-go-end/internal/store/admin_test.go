@@ -359,3 +359,86 @@ func TestSeedCategory(t *testing.T) {
 		t.Errorf("a-seed2 was inserted: %v", err)
 	}
 }
+
+// 수집 기록을 더 넣으므로 SourceRuns 시험보다 뒤에 둔다.
+func TestIssues(t *testing.T) {
+	s := openAdminDB(t)
+	read := func() map[string]Issue {
+		t.Helper()
+		list, err := s.Issues(bg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := map[string]Issue{}
+		for _, x := range list {
+			if x.Since != nil {
+				x.Since = ptr(x.Since.UTC())
+			}
+			m[x.ID] = x
+		}
+		return m
+	}
+	// 2027년 1월 day일 06:00(UTC)에 시작해 1초 뒤 끝난 수집
+	at := func(day int) time.Time { return time.Date(2027, 1, day, 6, 0, 0, 0, time.UTC) }
+	run := func(id string, day int, status, code string) {
+		t.Helper()
+		var fin *time.Time
+		if status != "running" {
+			fin = ptr(at(day).Add(time.Second))
+		}
+		if _, err := s.pool.Exec(bg, `
+			INSERT INTO collection_run (source_code, indicator_id, started_at, finished_at, status, error_code, trigger)
+			SELECT source_code, id, $2, $3, $4, NULLIF($5, ''), 'schedule' FROM indicator WHERE id = $1`,
+			id, at(day), fin, status, code); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(step string, got Issue, want Issue) {
+		t.Helper()
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %+v, want %+v", step, got, want)
+		}
+	}
+
+	run("a-rate", 1, StatusSuccess, "")
+	m := read()
+	if x, ok := m["a-rate"]; ok {
+		t.Errorf("success with values: %+v", x)
+	}
+	// 숨긴 지표, 화면 설정이 없는 지표도 나온다. 값이 없고 수집한 적도 없다.
+	for _, id := range []string{"a-hidden", "a-seed"} {
+		if x := m[id]; !x.NoValue || x.Failed || x.Since != nil || x.ErrorCode != nil {
+			t.Errorf("%s: %+v", id, x)
+		}
+	}
+
+	// 오류가 이어지면 첫 오류부터다. 이유는 마지막 오류의 코드이고, 진행 중인 수집은 보지 않는다.
+	run("a-rate", 2, StatusError, "FETCH_FAILED")
+	run("a-rate", 3, StatusError, "INFO-100")
+	run("a-rate", 4, "running", "")
+	x := read()["a-rate"]
+	check("error", x, Issue{ID: "a-rate", Name: x.Name, Source: "ecos", SourceName: "ECOS", Failed: true,
+		ErrorCode: ptr("INFO-100"), Since: ptr(at(2))})
+
+	// 성공하면 사라지고, 다시 오류가 나면 그때부터다.
+	run("a-rate", 5, StatusSuccess, "")
+	if x, ok := read()["a-rate"]; ok {
+		t.Errorf("success after error: %+v", x)
+	}
+	run("a-rate", 6, StatusError, "HTTP_502")
+	if x := read()["a-rate"]; x.Since == nil || !x.Since.Equal(at(6)) {
+		t.Errorf("second error: %+v", x)
+	}
+
+	// 값이 없으면 데이터 없음으로 끝나도 남는다. 언제부터는 첫 수집이다.
+	run("a-hidden", 1, StatusNoData, "00")
+	run("a-hidden", 2, StatusNoData, "00")
+	x = read()["a-hidden"]
+	check("no value", x, Issue{ID: "a-hidden", Name: x.Name, Source: "data-go-kr", SourceName: "공공데이터포털", NoValue: true,
+		ErrorCode: ptr("00"), Since: ptr(at(1))})
+	// 둘 다면 하나로 나오고, 언제부터는 첫 오류다.
+	run("a-hidden", 3, StatusError, "30")
+	if x := read()["a-hidden"]; !x.Failed || !x.NoValue || !x.Since.Equal(at(3)) {
+		t.Errorf("error without values: %+v", x)
+	}
+}
