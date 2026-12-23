@@ -4,6 +4,7 @@
 - 근거: KEDP001-D016(net/http), KEDP001-D017(MVP 범위), KEDP001-D022 9·11(단위, 주기), `specification/50.web/README.md` 2·3장, Issue #36
 - 관리자 API(5장) 근거: KEDP001-D012, D018, D019, D022, `specification/50.web/README.md` 1장 관리자, 4~6장, Issue #40
 - 방문자 수 API(6장) 근거: Issue #48
+- 수집 이슈(5.12) 근거: Issue #115
 - 화면 동작 기록 API(7장), 요청 ID(1장) 근거: KEDP001-D026, Issue #93
 - 지표 구분(`category`, 2·3장, 5.4~5.6, 5.11) 근거: KEDP001-D024, Issue #52
 - 직전 값과 차이(`previous`, `change`, 2·3장) 근거: KEDP001-D024, Issue #70
@@ -540,6 +541,7 @@ curl -s -b $J $A/indicators
 curl -s -b $J $A/categories
 curl -s -b $J $A/collect-time
 curl -s -b $J $A/sources
+curl -s -b $J $A/issues
 
 # 입력 오류(400)
 curl -s -b $J -X PUT -H "$H" -d '{"collect_time":"6:00"}' $A/collect-time
@@ -587,6 +589,41 @@ GET /api/admin/categories
 - 구분 목록은 DB(`category`)에 있고 migration으로만 바꾼다. 관리자 API로 추가·수정·삭제하지 않는다.
 - 지표마다 구분이 꼭 하나 있다(`indicator.category_code`). 지표의 구분은 5.5, 5.6으로 정한다.
 - 노출과 순서 저장(5.7)은 바뀌지 않는다. 순서(`order`)는 구분과 상관없는 전체 순서이고, 공개 화면(2장)은 구분 순서로 먼저 묶은 뒤 이 순서를 쓴다.
+
+## 5.12 수집 이슈 (Issue #115)
+
+```text
+GET /api/admin/issues
+```
+
+수집에 문제가 있는 지표만 준다. 모든 관리자 화면 위쪽 표시에 쓴다. 메인 화면에 보이지 않게 끈 지표와 화면 설정이 없는 지표도 넣는다. 없으면 `{"issues":[]}`다.
+
+응답 200:
+
+```json
+{
+  "issues": [
+    { "id": "base-rate", "name": "기준금리", "source": "ecos", "source_name": "ECOS", "failed": true, "no_value": false, "error_code": "INFO-100", "since": "2026-10-24T06:00:01+09:00" },
+    { "id": "kodex-200", "name": "KODEX 200", "source": "data-go-kr", "source_name": "공공데이터포털", "failed": false, "no_value": true, "error_code": null, "since": null }
+  ]
+}
+```
+
+> 값은 예시다. 순서는 지표 목록(5.4)과 같다.
+
+| 칸 | 뜻 |
+| --- | --- |
+| `source`, `source_name` | 제공처 코드와 화면 이름 |
+| `failed` | 마지막으로 끝난 수집이 `error`다 |
+| `no_value` | 관측값이 하나도 없다. 주기를 바꾸기 전의 값도 있는 것으로 본다 |
+| `error_code` | 마지막으로 끝난 수집의 코드(`collection_run.error_code`). 없으면 `null`. 뜻은 화면이 보여준다(`specification/50.web/README.md` 4장) |
+| `since` | `failed`면 오류가 이어지기 시작한 첫 수집, 아니면 이 지표의 첫 수집의 시작 시각. 끝난 수집이 없으면 `null` |
+
+- `failed`와 `no_value` 중 하나 이상이 참이다. 둘 다면 한 줄로 나온다.
+- 진행 중(`running`)인 수집은 보지 않는다. `no_data`로 끝난 수집은 오류가 아니고, 이어지던 오류를 끊는다.
+- 문제가 풀리면 다음 응답부터 빠진다. 지우는 API는 없다.
+- 오류 메시지는 DB에 없어 주지 않는다. 서버 기록의 `collect.indicator`에 있다.
+- Rust 처리 서버 문제로 수집이 멈추면(KEDP001-D020) 그 뒤 지표는 그날 수집 기록이 없으므로, 멈추게 한 지표만 새로 나온다.
 
 ---
 

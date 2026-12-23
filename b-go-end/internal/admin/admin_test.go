@@ -31,6 +31,7 @@ type fakeStore struct {
 	collectTime string
 	runs        []store.SourceRun
 	categories  []store.Category
+	issues      []store.Issue
 	// 방문자 수(visits_test.go)
 	visits     store.VisitStats
 	visitToday time.Time
@@ -84,6 +85,8 @@ func (f *fakeStore) SetCollectTime(_ context.Context, v string) (string, error) 
 }
 
 func (f *fakeStore) SourceRuns(context.Context) ([]store.SourceRun, error) { return f.runs, f.err }
+
+func (f *fakeStore) Issues(context.Context) ([]store.Issue, error) { return f.issues, f.err }
 
 const (
 	testAccount  = "admin"
@@ -185,6 +188,7 @@ var protected = []struct{ method, path, body string }{
 	{http.MethodGet, "/api/admin/collect-time", ""},
 	{http.MethodPut, "/api/admin/collect-time", "{}"},
 	{http.MethodGet, "/api/admin/sources", ""},
+	{http.MethodGet, "/api/admin/issues", ""},
 	{http.MethodGet, "/api/admin/visits", ""},
 	{http.MethodPut, "/api/admin/visits/base", "{}"},
 	{http.MethodPost, "/api/admin/visits/reset", "{}"},

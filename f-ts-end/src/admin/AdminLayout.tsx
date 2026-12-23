@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Navigate, NavLink, Outlet, useNavigate } from 'react-router'
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { Message } from '../components/Layout.tsx'
 import { adminRequest, authFailure, checkSession, logoutPath, type SessionCheck } from './api.ts'
 import { AdminAuthContext, type AdminAuth } from './auth.ts'
+import { IssueBadge } from './IssueBadge.tsx'
 import { buttonClass, Forbidden } from './ui.tsx'
 import { adminAction } from '../events.ts'
 
@@ -12,6 +13,7 @@ import { adminAction } from '../events.ts'
  */
 export function AdminLayout() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const [check, setCheck] = useState<SessionCheck | null>(null)
 
   useEffect(() => {
@@ -59,7 +61,11 @@ export function AdminLayout() {
               <MenuLink to="/admin/api">API 관리</MenuLink>
               <MenuLink to="/admin/visits">접속 통계</MenuLink>
             </nav>
-            <div className="ml-auto flex items-center gap-3 text-sm text-slate-500">
+            {/* key: 화면을 옮길 때마다 다시 읽는다 */}
+            <div className="ml-auto">
+              <IssueBadge key={pathname} />
+            </div>
+            <div className="flex items-center gap-3 text-sm text-slate-500">
               <span>{auth.session.account}</span>
               <LogoutButton />
             </div>
